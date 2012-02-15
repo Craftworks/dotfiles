@@ -1,4 +1,11 @@
+*.rej
+*.orig
+
 *.sw?
+.netrwhist
+doc/tags
+doc/tags-ja
+
 blib/
 extlib/
 inc/
@@ -6,4 +13,7 @@ Makefile
 Makefile.old
 META.yml
 pm_to_blib
-.netrwhist
+
+*.pyc
+*.egg-info
+_*
