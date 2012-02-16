@@ -17,4 +17,4 @@ backtick 1 3 3 awk '{print $1}' /proc/loadavg
 backtick 2 5 5 bash -c 'free | awk "/buffers\/cache:/ {printf \"%.0f%%\", 100*\$3/(\$3 + \$4)}"'
 
 caption always '%{kw}%?%-w%?%{wb}%n %t%?(%u)%?%{kw}%?%+w%? %= %{= wk} %H'
-hardstatus string '%{= kw} %= %1` %2` %m/%d(%D) %0c:%s'
+hardstatus string '%{= kw} %= %1` %2` %m/%d %0c'
