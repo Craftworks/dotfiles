@@ -13,6 +13,8 @@ filetype plugin indent on
 
 syntax on
 
+set modeline
+set modelines=5
 set tabstop=4
 set softtabstop=4
 set shiftwidth=4
