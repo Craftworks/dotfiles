@@ -1,9 +1,13 @@
+set nocompatible
 filetype off
 
 set rtp+=~/.vim/vundle.git/
 call vundle#rc()
 
 " original repos on github
+Bundle 'Align'
+Bundle 'pekepeke/titanium-vim'
+Bundle 'Shougo/neocomplcache'
 
 filetype plugin indent on
 
@@ -43,6 +47,8 @@ autocmd FileType perl nnoremap <buffer> <Up> :<C-u>!perl -wc %<Return>
 autocmd FileType perl nnoremap <buffer> <Down> :<C-u>!perl %<Return>
 autocmd FileType perl nnoremap <buffer> <Left> :<C-u>!prove -v %<Return>
 
+autocmd FileType javascript.titanium nnoremap <buffer> <Down> :<C-u>!ti.sh<Return>
+
 autocmd FileType css    setlocal ts=2 sts=2 sw=2
 autocmd FileType xslate setlocal ts=2 sts=2 sw=2
 autocmd FileType xslate inoremap <buffer> << </<C-p>>
@@ -56,3 +62,6 @@ augroup vimrc-auto-mkdir  " {{{
     endif
   endfunction  " }}}
 augroup END  " }}}
+
+" neocomplcache
+let g:neocomplcache_enable_at_startup = 1
