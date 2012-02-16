@@ -1,3 +1,14 @@
+filetype off
+
+set rtp+=~/.vim/vundle.git/
+call vundle#rc()
+
+" original repos on github
+
+filetype plugin indent on
+
+syntax on
+
 set tabstop=4
 set softtabstop=4
 set shiftwidth=4
