@@ -28,9 +28,9 @@ autocmd FileType perl setlocal dictionary=$VIMRUNTIME/syntax/perl.vim
 autocmd FileType perl setlocal complete+=k
 autocmd FileType perl setlocal iskeyword+=:
 autocmd FileType perl nnoremap <buffer> K :Perldoc<Return>
-autocmd FileType perl nnoremap <buffer> <Up> :<C-u>!perl -I./lib -I./t/lib -I./extlib/lib/perl5 -I./extlib/lib/perl5/x86_64-linux-gnu-thread-multi -wc %<Return>
-autocmd FileType perl nnoremap <buffer> <Down> :<C-u>!perl -I./lib -I./t/lib -I./extlib/lib/perl5 -I./extlib/lib/perl5/x86_64-linux-gnu-thread-multi %<Return>
-autocmd FileType perl nnoremap <buffer> <Left> :<C-u>!prove -v -I./lib -I./t/lib -I./extlib/lib/perl5 -I./extlib/lib/perl5/x86_64-linux-gnu-thread-multi %<Return>
+autocmd FileType perl nnoremap <buffer> <Up> :<C-u>!perl -wc %<Return>
+autocmd FileType perl nnoremap <buffer> <Down> :<C-u>!perl %<Return>
+autocmd FileType perl nnoremap <buffer> <Left> :<C-u>!prove -v %<Return>
 
 autocmd FileType css    setlocal ts=2 sts=2 sw=2
 autocmd FileType xslate setlocal ts=2 sts=2 sw=2
