@@ -40,9 +40,15 @@ fi
 if [ -d "$HOME/bin" ]; then
     PATH="$HOME/bin:$PATH"
 fi
+PATH="$PATH:/usr/local/mysql/bin"
 
 if [ "$TERM" = "xterm" ]; then
     echo -ne "\033]0;$(whoami)@$(hostname)\007"
 fi
 
-PS1='\[\033[0m\]\u@\h\[\033[00m\]:\[\033[1;30m\]\w\[\033[00m\]\[\033[33m\]$(__git_ps1)\[\033[00m\]\$ '
+PS1='\[\033[0m\]\u@\h\[\033[00m\]:\[\033[0;36m\]\W\[\033[00m\]\[\033[33m\]$(__git_ps1)\[\033[00m\]\$ '
+PROMPT_COMMAND='echo -ne "\033]0;${USER}@${HOSTNAME}"; echo -ne "\007"'
+
+export LANG=ja_JP.UTF-8
+
+. $HOME/perl5/perlbrew/etc/bashrc
