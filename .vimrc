@@ -1,20 +1,18 @@
 set nocompatible
 filetype off
 
-set rtp+=~/.vim/vundle.git/
+" initialize Vundle
+set rtp+=~/.vim/vundle/
 call vundle#rc()
-
-" original repos on github
+Bundle 'gmarik/vundle'
 Bundle 'Align'
 Bundle 'pekepeke/titanium-vim'
 Bundle 'Shougo/neocomplcache'
 
 filetype plugin indent on
-
 syntax on
 
 set modeline
-set modelines=5
 set tabstop=4
 set softtabstop=4
 set shiftwidth=4
@@ -51,9 +49,14 @@ autocmd FileType perl nnoremap <buffer> <Left> :<C-u>!prove -v %<Return>
 
 autocmd FileType javascript.titanium nnoremap <buffer> <Down> :<C-u>!ti.sh<Return>
 
+autocmd FileType javascript setlocal ts=2 sts=2 sw=2
+autocmd FileType javascript.titanium setlocal ts=2 sts=2 sw=2
 autocmd FileType css    setlocal ts=2 sts=2 sw=2
 autocmd FileType xslate setlocal ts=2 sts=2 sw=2
 autocmd FileType xslate inoremap <buffer> << </<C-p>>
+
+highlight WhitespaceEOL ctermbg=red guibg=red
+match WhitespaceEOL /\s\+$/
 
 augroup vimrc-auto-mkdir  " {{{
   autocmd!
