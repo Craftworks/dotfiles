@@ -6,8 +6,9 @@ set rtp+=~/.vim/vundle/
 call vundle#rc()
 Bundle 'gmarik/vundle'
 Bundle 'Align'
-Bundle 'pekepeke/titanium-vim'
 Bundle 'Shougo/neocomplcache'
+Bundle 'pekepeke/titanium-vim'
+Bundle 'nginx.vim'
 
 filetype plugin indent on
 syntax on
@@ -46,8 +47,6 @@ autocmd FileType perl nnoremap <buffer> K :Perldoc<Return>
 autocmd FileType perl nnoremap <buffer> <Up> :<C-u>!perl -wc %<Return>
 autocmd FileType perl nnoremap <buffer> <Down> :<C-u>!perl %<Return>
 autocmd FileType perl nnoremap <buffer> <Left> :<C-u>!prove -v %<Return>
-
-autocmd FileType javascript.titanium nnoremap <buffer> <Down> :<C-u>!ti.sh<Return>
 
 autocmd FileType javascript setlocal ts=2 sts=2 sw=2
 autocmd FileType javascript.titanium setlocal ts=2 sts=2 sw=2
