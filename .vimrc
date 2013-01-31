@@ -7,10 +7,14 @@ call vundle#rc()
 Bundle 'gmarik/vundle'
 Bundle 'Align'
 Bundle 'Shougo/neocomplcache'
+Bundle 'hotchpotch/perldoc-vim'
 Bundle 'pekepeke/titanium-vim'
 Bundle 'motemen/xslate-vim'
 Bundle 'mojo.vim'
 Bundle 'nginx.vim'
+
+" color scheme
+Bundle 'molokai'
 
 filetype plugin indent on
 syntax on
