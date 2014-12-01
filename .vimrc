@@ -20,6 +20,7 @@ filetype plugin indent on
 syntax on
 
 set modeline
+set modelines=2
 set tabstop=4
 set softtabstop=4
 set shiftwidth=4
@@ -54,8 +55,10 @@ autocmd FileType perl nnoremap <buffer> <Up> :<C-u>!perl -wc %<Return>
 autocmd FileType perl nnoremap <buffer> <Down> :<C-u>!perl %<Return>
 autocmd FileType perl nnoremap <buffer> <Left> :<C-u>!prove -v %<Return>
 
+autocmd FileType perl setlocal et
 autocmd FileType javascript setlocal ts=2 sts=2 sw=2
 autocmd FileType javascript.titanium setlocal ts=2 sts=2 sw=2
+autocmd FileType html   setlocal ts=2 sts=2 sw=2
 autocmd FileType css    setlocal ts=2 sts=2 sw=2
 autocmd FileType xslate setlocal ts=2 sts=2 sw=2
 autocmd FileType xslate inoremap <buffer> << </<C-p>>
@@ -75,3 +78,9 @@ augroup END  " }}}
 
 " neocomplcache
 let g:neocomplcache_enable_at_startup = 1
+
+
+augroup set-tab-highlight
+    autocmd!
+    autocmd ColorScheme,GUIEnter * highlight SpecialKey guibg=NONE guifg=Red
+augroup END
