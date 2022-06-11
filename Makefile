@@ -33,9 +33,13 @@ uninstall-screen:
 install-git:
 	$(shell $(INSTALL) .gitconfig)
 	$(shell $(INSTALL) .gitignore)
+	$(shell $(INSTALL) .git-completion.bash)
+	$(shell $(INSTALL) .git-prompt.sh)
 uninstall-git:
 	$(shell $(UNINSTALL) .gitconfig)
 	$(shell $(UNINSTALL) .gitignore)
+	$(shell $(UNINSTALL) .git-completion.bash)
+	$(shell $(UNINSTALL) .git-prompt.sh)
 
 install-mysql:
 	$(shell $(INSTALL) .my.cnf)
