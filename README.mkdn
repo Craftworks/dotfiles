@@ -12,5 +12,5 @@ Initialize dotfiles
 -------------------
 
     cd ~/repos/dotfiles
-    ./setup/link.sh
+    make install
 
