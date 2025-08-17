@@ -1,10 +1,19 @@
 # check homebrew
-which -s brew || echo -e "[WARN] brew is not installed\n[WARN]   run '/bin/bash -c "\$\(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh\)"'"
+HOMEBREW=$(which brew)
+if [ -n "$HOMEBREW" ]; then
+  echo "[INFO] brew is found at $HOMEBREW"
+  eval "$(brew shellenv)"
+elif [ -f /opt/homebrew/bin/brew ]; then
+  HOMEBREW=/opt/homebrew/bin/brew
+  echo "[INFO] brew is found at /opt/homebrew/bin/brew"
+  eval "$(/opt/homebrew/bin/brew shellenv)"
+else
+  echo -e "[WARN] brew is not installed\n[WARN]   run '/bin/bash -c "\$\(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh\)"'"
+fi
 
 # Configuring Completions in bash
 if type brew &>/dev/null
 then
-  HOMEBREW_PREFIX="$(brew --prefix)"
   if [[ -r "${HOMEBREW_PREFIX}/etc/profile.d/bash_completion.sh" ]]
   then
     source "${HOMEBREW_PREFIX}/etc/profile.d/bash_completion.sh"
@@ -16,7 +25,7 @@ then
   fi
 fi
 
-if [ -f $(brew --prefix)/git ]; then
+if [ -f "$HOMEBREW" ] && [ -f $(brew --prefix)/git ]; then
     . $(brew --prefix git)/etc/bash_completion.d/git-completion.bash
 else
     . $HOME/.git-completion.bash
@@ -33,9 +42,7 @@ if [ "$TERM" = "xterm-256color" ]; then
     echo -ne "\033]0;$(whoami)@$(hostname)\007"
 fi
 
-PATH="/usr/local/bin:$PATH:/usr/local/opt/mysql-client/bin"
-
-eval "$(/opt/homebrew/bin/brew shellenv)"
+PATH="/usr/local/bin:$PATH:${HOMEBREW_PREFIX}/opt/mysql-client/bin"
 
 PRODUCT_VERSION=$(sw_vers -productVersion)
 if [ "${PRODUCT_VERSION:0:4}" = "10.6" ]; then
