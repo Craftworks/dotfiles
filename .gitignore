@@ -2,7 +2,9 @@
 *.orig
 
 *.sw?
-.vim/bundle
+.vim/plugged
+.vim/autoload
+.vim/snippets
 .netrwhist
 doc/tags
 doc/tags-ja
@@ -19,4 +21,3 @@ pm_to_blib
 *.egg-info
 _*
 .netrwhist
-.vim/bundle

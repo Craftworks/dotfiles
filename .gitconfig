@@ -1,7 +1,7 @@
 [core]
     autocrlf = input
     pager = LESS=-R less
-    editor = /usr/bin/vim
+    editor = /usr/local/bin/vi
     excludesfile = ~/.gitignore
 
 [color]
