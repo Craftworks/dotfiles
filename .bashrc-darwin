@@ -42,6 +42,8 @@ if [ "$TERM" = "xterm-256color" ]; then
     echo -ne "\033]0;$(whoami)@$(hostname)\007"
 fi
 
+export LSCOLORS=gxfxcxdxbxegedabagacad
+
 PATH="/usr/local/bin:$PATH:${HOMEBREW_PREFIX}/opt/mysql-client/bin"
 
 PRODUCT_VERSION=$(sw_vers -productVersion)
