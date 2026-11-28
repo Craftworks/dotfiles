@@ -2,7 +2,6 @@
     autocrlf = input
     pager = LESS=-R less
     editor = /usr/local/bin/vi
-    excludesfile = ~/.gitignore
 
 [color]
     ui = true

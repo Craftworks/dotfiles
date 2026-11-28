@@ -1,25 +1,18 @@
+# dotfiles リポジトリ用。.gitconfig の excludesfile でホームに配布しない。
+# 各プロジェクトの除外は、そのリポの .gitignore で管理する。
+
 *.rej
 *.orig
-
 *.sw?
+
+# 旧 vim-plug / 作業ツリー（リポ内に残っている場合）
 .vim/plugged
 .vim/autoload
 .vim/snippets
 .netrwhist
-doc/tags
-doc/tags-ja
 
-blib/
-extlib/
-inc/
-Makefile
-Makefile.old
-META.yml
-pm_to_blib
-
-*.pyc
-*.egg-info
-_*
-.netrwhist
-
+# ローカル上書き（正本はリポ、実体は各自のマシン）
 powershell/profile.local.ps1
+
+# インストーラがリポ直下に展開する場合の Neovim（任意）
+vendor/

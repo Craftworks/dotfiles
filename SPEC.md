@@ -29,6 +29,7 @@ Craftworks 個人用 dotfiles。**リポジトリ1本・trunk 1本・依存最�
 | 未公開分 | かつてローカルが古い `origin/master` より約31コミット先行していた。`main` への初 push を新しい基準とする |
 | ドキュメント | 拡張子は `.md`（`README.mkdn` → `README.md` など） |
 | リポ**内**の symlink | 追跡しない。インストーラが **ホーム → リポ内ファイル** のリンクを作る |
+| リポの `.gitignore` | **このリポジトリ専用**。`~/.gitignore` にはリンクしない。業務リポの除外は各プロジェクトの `.gitignore` で管理する |
 | 秘密情報 | コミットしない。マシン固有の上書きは、必要なら gitignore 済みの `*-local` 等 |
 
 ## インストールモデル
@@ -173,7 +174,11 @@ Neovim を中心にするのは、**init 1本**でターミナル・Cursor 内�
 
 ## レガシーなインストール手段
 
-- 本 SPEC を満たす統合インストーラができるまでは、`_install.sh` / `Makefile` による Unix の symlink 方式を残してよい。
+- `_install.sh` / `Makefile` は **削除しない**。`install.sh` がまだ Makefile の代替になりきっていないため。
+- **legacy を残す条件**（満たすまで削除しない）:
+  - `install.sh` が `.my.cnf` をプロファイルに応じてリンクしていない
+  - 統合 uninstall（`/ _uninstall.sh` 相当）が `install.sh` / `Install-Dotfiles.ps1` に無い
+  - README の legacy 1 行で新規環境は `install.sh` 優先と明記する
 - 将来: `install.sh`（Unix）と `Install-Dotfiles.ps1`（Windows）が、プロファイル名と `~/.dotfiles-profile` の意味を共有する。
 
 ## 想定するリポジトリ構成（実装目標）
