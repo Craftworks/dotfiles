@@ -1,9 +1,9 @@
 INSTALL=./_install.sh
 UNINSTALL=./_uninstall.sh
 
-install: install-bash install-vim install-screen install-git install-mysql
+install: install-bash install-screen install-git install-mysql
 
-uninstall: uninstall-bash uninstall-vim uninstall-screen uninstall-git uninstall-mysql
+uninstall: uninstall-bash uninstall-screen uninstall-git uninstall-mysql
 
 install-bash:
 	$(shell $(INSTALL) .bashrc)
@@ -17,13 +17,6 @@ uninstall-bash:
 	$(shell $(UNINSTALL) .bashrc)
 	$(shell $(UNINSTALL) .bash_aliases)
 	$(shell $(UNINSTALL) .bash_profile)
-
-install-vim:
-	$(shell $(INSTALL) .vim)
-	$(shell $(INSTALL) .vimrc)
-uninstall-vim:
-	$(shell $(UNINSTALL) .vim)
-	$(shell $(UNINSTALL) .vimrc)
 
 install-screen:
 	$(shell $(INSTALL) .screenrc)

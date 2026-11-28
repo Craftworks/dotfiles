@@ -91,8 +91,6 @@ dotfiles_plan_links() {
     repos+=(.bashrc-darwin .bash_aliases-darwin)
   fi
 
-  repos+=(.vimrc .vim)
-
   case "$profile" in
     portable)
       ;;
@@ -114,6 +112,9 @@ dotfiles_plan_links() {
     home="${HOME}/${rel}"
     printf '%s\t%s\n' "$home" "$rel"
   done
+
+  # Every profile gets the same init; it reads ~/.dotfiles-profile itself.
+  printf '%s\t%s\n' "${XDG_CONFIG_HOME:-${HOME}/.config}/nvim/init.vim" 'nvim/init.vim'
 
   if [[ "$profile" == local ]]; then
     dotfiles_plan_cursor_links "$os"

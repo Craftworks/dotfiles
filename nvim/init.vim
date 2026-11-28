@@ -1,0 +1,171 @@
+" Neovim config SSOT. ~/.config/nvim/init.vim is a symlink here (install.sh).
+"
+" Behavior depends on g:dotfiles_profile, read from ~/.dotfiles-profile:
+"   portable — options, maps, encodings only. No plugins, no shell-out maps.
+"   local / server — also vim-plug plugins and filetype shell-out maps.
+" Missing or invalid file: falls back to portable and says so once.
+
+let g:dotfiles_profile = 'portable'
+let s:profile_file = expand('~/.dotfiles-profile')
+if filereadable(s:profile_file)
+  let s:profile_line = trim(get(readfile(s:profile_file, '', 1), 0, ''))
+  if index(['portable', 'local', 'server'], s:profile_line) >= 0
+    let g:dotfiles_profile = s:profile_line
+  else
+    echomsg 'dotfiles: ' . s:profile_file . ' has "' . s:profile_line . '" (expected portable|local|server); using portable. Re-run install.sh.'
+  endif
+else
+  echomsg 'dotfiles: ' . s:profile_file . ' not found; using portable. Run install.sh.'
+endif
+
+" True when plugins were requested and every one of them is on disk.
+let s:plugins_ready = 0
+if g:dotfiles_profile !=# 'portable'
+  if empty(globpath(&runtimepath, 'autoload/plug.vim'))
+    echomsg 'dotfiles: vim-plug not found (autoload/plug.vim); plugins disabled. Install vim-plug, then :PlugInstall.'
+  else
+    call plug#begin()
+    Plug 'tomasr/molokai'
+    Plug 'Shougo/neosnippet.vim'
+    Plug 'Shougo/neosnippet-snippets'
+    Plug 'hotchpotch/perldoc-vim'
+    Plug 'motemen/xslate-vim'
+    Plug 'dense-analysis/ale'
+    call plug#end()
+
+    let s:plugins_missing = filter(keys(g:plugs), '!isdirectory(g:plugs[v:val].dir)')
+    if empty(s:plugins_missing)
+      let s:plugins_ready = 1
+    else
+      echomsg 'dotfiles: ' . len(s:plugins_missing) . ' plugin(s) not installed (' . join(s:plugins_missing, ', ') . '); run :PlugInstall.'
+    endif
+  endif
+endif
+
+filetype plugin indent on
+syntax on
+
+augroup filetypedetect
+  autocmd BufRead,BufNewFile *.sql  set filetype=mysql
+  autocmd BufRead,BufNewFile *.t    set filetype=perl
+  autocmd BufRead,BufNewFile *.psgi set filetype=perl
+  autocmd BufRead,BufNewFile *.tx   set filetype=xslate
+augroup END
+
+set modeline
+set modelines=2
+set tabstop=2
+set softtabstop=2
+set shiftwidth=2
+set expandtab
+set autoindent
+set ignorecase
+set smartcase
+set showcmd
+set nobackup
+set directory-=.
+set backspace=indent,eol,start
+set listchars=tab:>-
+
+
+set laststatus=2
+set statusline=%<%f\ %m%r%h%w%{'['.(&fenc!=''?&fenc:&enc).']['.&ff.']'}%=%l,%c%V%8P
+
+
+set encoding=utf-8
+set fileencoding=utf-8
+set fileencodings=utf-8,cp932,sjis,euc-jp
+
+" 改行コード
+if has('win64')
+  " Windowsのときは<CR+LF>を最優先する
+  set fileformats=dos,unix,mac
+else
+  " それ以外のときは<CR>を最優先する
+  set fileformats=unix,dos,mac
+endif
+
+inoremap <C-k> <ESC>
+nnoremap <PageUp> :<C-u>tabp<Return>
+nnoremap <PageDown> :<C-u>tabn<Return>
+nnoremap <C-p> :<C-u>tabp<Return>
+nnoremap <C-n> :<C-u>tabn<Return>
+
+nnoremap <C-k><C-k> :<C-u>set nohlsearch<Return>
+nnoremap / :<C-u>set hlsearch<Return>/
+nnoremap ? :<C-u>set hlsearch<Return>?
+nnoremap * :<C-u>set hlsearch<Return>*
+nnoremap # :<C-u>set hlsearch<Return>#
+
+inoremap <silent> <C-D><C-D> <C-R>=strftime("%Y-%m-%d %H:%M:%S")<CR>
+
+autocmd FileType perl setlocal dictionary=$VIMRUNTIME/syntax/perl.vim
+autocmd FileType perl setlocal complete+=k
+autocmd FileType perl setlocal iskeyword+=:
+
+autocmd FileType perl setlocal et
+autocmd FileType javascript setlocal ts=2 sts=2 sw=2
+autocmd FileType html   setlocal ts=2 sts=2 sw=2
+autocmd FileType css    setlocal ts=2 sts=2 sw=2
+autocmd FileType xslate setlocal ts=2 sts=2 sw=2
+autocmd FileType xslate inoremap <buffer> << </<C-p>>
+
+" Shell-out maps assume the tools exist and a Unix shell; keep them off
+" borrowed (portable) machines.
+if g:dotfiles_profile !=# 'portable' && has('unix')
+  autocmd FileType dockerfile nnoremap <buffer> <Up> :<C-u>!hadolint %<Return>
+  autocmd FileType perl nnoremap <buffer> <Up> :<C-u>!perl -I./lib -I./t/lib -I./extlib/lib/perl5 -I./extlib/lib/perl5/x86_64-linux-gnu-thread-multi -wc %<Return>
+  autocmd FileType perl nnoremap <buffer> <Down> :<C-u>!perl -I./lib -I./t/lib -I./extlib/lib/perl5 -I./extlib/lib/perl5/x86_64-linux-gnu-thread-multi %<Return>
+  autocmd FileType perl nnoremap <buffer> <Left> :<C-u>!prove -v -I./lib -I./t/lib -I./extlib/lib/perl5 -I./extlib/lib/perl5/x86_64-linux-gnu-thread-multi %<Return>
+  autocmd FileType cloudformation.yaml nnoremap <buffer> <Up> :<C-u>!cfn-lint %<Return>
+endif
+
+augroup set-tab-highlight
+  autocmd!
+  autocmd ColorScheme * highlight SpecialKey guibg=NONE guifg=Red
+augroup END
+
+" colorscheme resets highlights, so it runs before WhitespaceEOL is defined.
+if s:plugins_ready
+  colorscheme molokai
+endif
+
+highlight WhitespaceEOL ctermbg=red guibg=red
+match WhitespaceEOL /\s\+$/
+
+augroup vimrc-auto-mkdir  " {{{
+  autocmd!
+  autocmd BufWritePre * call s:auto_mkdir(expand('<afile>:p:h'))
+  function! s:auto_mkdir(dir)  " {{{
+    if !isdirectory(a:dir)
+      call mkdir(a:dir, 'p')
+    endif
+  endfunction  " }}}
+augroup END  " }}}
+
+
+if s:plugins_ready
+  autocmd FileType perl nnoremap <buffer> K :Perldoc<Return>
+
+  " neosnippet
+  "
+  " Plugin key-mappings.
+  " Note: It must be "imap" and "smap".  It uses <Plug> mappings.
+  imap <C-s> <Plug>(neosnippet_expand_or_jump)
+  smap <C-s> <Plug>(neosnippet_expand_or_jump)
+  xmap <C-s> <Plug>(neosnippet_expand_target)
+  " SuperTab like snippets behavior.
+  " Note: It must be "imap" and "smap".  It uses <Plug> mappings.
+  imap <expr><TAB>
+   \ pumvisible() ? "\<C-n>" :
+   \ neosnippet#expandable_or_jumpable() ?
+   \    "\<Plug>(neosnippet_expand_or_jump)" : "\<TAB>"
+  smap <expr><TAB> neosnippet#expandable_or_jumpable() ?
+   \ "\<Plug>(neosnippet_expand_or_jump)" : "\<TAB>"
+  " For conceal markers.
+  if has('conceal')
+    set conceallevel=2 concealcursor=niv
+  endif
+  " Personal snippets are machine-local (not tracked in this repo).
+  let g:neosnippet#snippets_directory = stdpath('config') . '/snippets'
+endif
