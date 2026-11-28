@@ -49,9 +49,9 @@ VIM_PLUG_AUTOLOAD="${XDG_DATA_HOME:-${HOME}/.local/share}/nvim/site/autoload/plu
 NVIM_VERSION="$PIN_NVIM_VERSION"
 NVIM_RELEASE_URL="https://github.com/neovim/neovim/releases/download/${NVIM_VERSION}"
 # Tarball is unpacked to NVIM_INSTALL_DIR; NVIM_LINK_DIR/nvim points at its
-# bin/nvim. ~/bin is already put on PATH by .bashrc when it exists.
+# bin/nvim. ~/.local/bin is put on PATH by .bashrc when it exists (XDG).
 NVIM_INSTALL_DIR="${HOME}/.local/nvim/${NVIM_VERSION}"
-NVIM_LINK_DIR="${HOME}/bin"
+NVIM_LINK_DIR="${HOME}/.local/bin"
 
 # nvim-macos-arm64.tar.gz -> PIN_NVIM_SHA256_macos_arm64
 dotfiles_nvim_asset_sha256() {
@@ -289,7 +289,7 @@ dotfiles_apply_symlinks() {
 # Prints the official tarball name for this machine, or fails with a reason.
 # macOS: uname -m reports x86_64 inside a Rosetta-translated shell on Apple
 # Silicon; sysctl.proc_translated=1 reveals that, and we pick arm64 so the
-# binary matches the machine, not the translated shell (SPEC).
+# binary matches the machine, not the translated shell (PROMPT.md).
 dotfiles_nvim_asset() {
   local os="$1"
   local machine
@@ -417,6 +417,16 @@ dotfiles_nvim_link_binary() {
   ln -s "$target" "$link"
 }
 
+# Removes ~/bin/nvim when it was our symlink to the same target (pre-XDG layout).
+dotfiles_nvim_remove_legacy_link() {
+  local target="${NVIM_INSTALL_DIR}/bin/nvim"
+  local legacy="${HOME}/bin/nvim"
+  if [[ -L "$legacy" ]] && [[ "$(readlink "$legacy")" == "$target" ]]; then
+    rm -f "$legacy"
+    dotfiles_msg "dotfiles install: neovim — removed legacy symlink $legacy (use ${NVIM_LINK_DIR}/nvim)"
+  fi
+}
+
 # Linux local/server: prints the install command for the first supported
 # package manager, or nothing when none is found.
 dotfiles_linux_pkg_install_cmd() {
@@ -470,6 +480,7 @@ dotfiles_ensure_nvim() {
     dotfiles_nvim_install_tarball "$os" || return 1
   fi
   dotfiles_nvim_link_binary || return 1
+  dotfiles_nvim_remove_legacy_link
   dotfiles_msg "dotfiles install: neovim — installed via official tarball $NVIM_VERSION: ${NVIM_LINK_DIR}/nvim -> ${NVIM_INSTALL_DIR}/bin/nvim; PATH dir $NVIM_LINK_DIR (new shells pick it up via .bashrc; this shell: export PATH=\"$NVIM_LINK_DIR:\$PATH\")"
 }
 
