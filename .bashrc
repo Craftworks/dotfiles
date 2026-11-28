@@ -39,9 +39,6 @@ fi
 if [ -f ~/.git-prompt.sh ]; then
     source ~/.git-prompt.sh
 fi
-if [ -f ~/.git-flow-completion.bash ]; then
-    source ~/.git-flow-completion.bash
-fi
 
 PS1='\[\033[0m\]\u@\h\[\033[00m\]:\[\033[32m\]\W\[\033[00m\]\[\033[36m\]$(__git_ps1)\[\033[00m\]\$ '
 
