@@ -1,9 +1,30 @@
 #!/usr/bin/env bash
-# Profile selection, ~/.dotfiles-profile, and home → repo symlinks (Unix).
+# Profile selection, Neovim bootstrap, ~/.dotfiles-profile, and
+# home → repo symlinks (Unix).
 set -euo pipefail
 
 PROFILE_FILE="${HOME}/.dotfiles-profile"
 DOTFILES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# Neovim bootstrap — the only place the version, URL, and checksums live.
+# Bump NVIM_VERSION and every sha256 together (from the release page's
+# asset digests). Never point this at "stable" or "latest".
+NVIM_VERSION='v0.12.6'
+NVIM_RELEASE_URL="https://github.com/neovim/neovim/releases/download/${NVIM_VERSION}"
+# Tarball is unpacked to NVIM_INSTALL_DIR; NVIM_LINK_DIR/nvim points at its
+# bin/nvim. ~/bin is already put on PATH by .bashrc when it exists.
+NVIM_INSTALL_DIR="${HOME}/.local/nvim/${NVIM_VERSION}"
+NVIM_LINK_DIR="${HOME}/bin"
+
+dotfiles_nvim_asset_sha256() {
+  case "$1" in
+    nvim-macos-arm64.tar.gz) printf '%s\n' '1dbd148222b051ba6c307c4d17a318ed083df018a4f6a5a0ce46955ffc9ab87b' ;;
+    nvim-macos-x86_64.tar.gz) printf '%s\n' '481424f1dbc85f637d57e47d27d042aa9c883e5a4fe9ee64fc4ee9573b221998' ;;
+    nvim-linux-arm64.tar.gz) printf '%s\n' '8f1f64a0bdb97247034038c3823c6cbad5bdf9ecd5751b85494b71c3ee04c815' ;;
+    nvim-linux-x86_64.tar.gz) printf '%s\n' '474430d53e6264f6d6dd18db42d6dc9df3a1b56ca9e88a325bbf860e1a811d87' ;;
+    *) return 1 ;;
+  esac
+}
 
 dotfiles_msg() {
   printf '%s\n' "$*" >&2
@@ -233,20 +254,207 @@ dotfiles_apply_symlinks() {
   dotfiles_msg "dotfiles install: link — done (created=$created, already_correct=$unchanged, total=${#planned[@]})"
 }
 
+# Prints the official tarball name for this machine, or fails with a reason.
+# macOS: uname -m reports x86_64 inside a Rosetta-translated shell on Apple
+# Silicon; sysctl.proc_translated=1 reveals that, and we pick arm64 so the
+# binary matches the machine, not the translated shell (SPEC).
+dotfiles_nvim_asset() {
+  local os="$1"
+  local machine
+  machine="$(uname -m)"
+  case "$os" in
+    darwin)
+      if [[ "$machine" == x86_64 ]] && [[ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" == 1 ]]; then
+        machine=arm64
+      fi
+      case "$machine" in
+        arm64) printf '%s\n' 'nvim-macos-arm64.tar.gz' ;;
+        x86_64) printf '%s\n' 'nvim-macos-x86_64.tar.gz' ;;
+        *)
+          dotfiles_msg "dotfiles install: neovim — stopped: unsupported macOS architecture (uname -m=$machine)"
+          return 1
+          ;;
+      esac
+      ;;
+    linux)
+      case "$machine" in
+        x86_64) printf '%s\n' 'nvim-linux-x86_64.tar.gz' ;;
+        aarch64 | arm64) printf '%s\n' 'nvim-linux-arm64.tar.gz' ;;
+        *)
+          dotfiles_msg "dotfiles install: neovim — stopped: no official tarball for Linux architecture $machine; install neovim manually and re-run"
+          return 1
+          ;;
+      esac
+      ;;
+  esac
+}
+
+dotfiles_download() {
+  local url="$1"
+  local out="$2"
+  local code rc
+  if command -v curl >/dev/null 2>&1; then
+    rc=0
+    code="$(curl -fsSL --connect-timeout 15 --max-time 600 --retry 2 -o "$out" -w '%{http_code}' "$url")" || rc=$?
+    if [[ "$rc" -ne 0 ]]; then
+      dotfiles_msg "dotfiles install: neovim — stopped: download failed (curl exit=$rc, HTTP ${code:-none}) for $url"
+      return 1
+    fi
+  elif command -v wget >/dev/null 2>&1; then
+    if ! wget -q -T 30 -t 2 -O "$out" "$url"; then
+      dotfiles_msg "dotfiles install: neovim — stopped: download failed (wget) for $url"
+      return 1
+    fi
+  else
+    dotfiles_msg 'dotfiles install: neovim — stopped: neither curl nor wget is available to download Neovim'
+    return 1
+  fi
+}
+
+dotfiles_sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum "$1" | cut -d' ' -f1
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 "$1" | cut -d' ' -f1
+  else
+    dotfiles_msg 'dotfiles install: neovim — stopped: neither sha256sum nor shasum is available to verify the download'
+    return 1
+  fi
+}
+
+# Unpacks the pinned tarball into NVIM_INSTALL_DIR. The directory only
+# appears once download, checksum, unpack, and a --version run all pass,
+# so a failed run leaves nothing half-installed and a re-run starts clean.
+# Runs in a subshell so the EXIT trap removes the work dir on every path.
+dotfiles_nvim_install_tarball() (
+  os="$1"
+  asset="$(dotfiles_nvim_asset "$os")" || exit 1
+  expected="$(dotfiles_nvim_asset_sha256 "$asset")"
+
+  if [[ -e "$NVIM_INSTALL_DIR" ]]; then
+    dotfiles_msg "dotfiles install: neovim — stopped: $NVIM_INSTALL_DIR exists but has no runnable bin/nvim; remove it and re-run"
+    exit 1
+  fi
+  if ! mkdir -p "$(dirname "$NVIM_INSTALL_DIR")" ||
+    ! work="$(mktemp -d "$(dirname "$NVIM_INSTALL_DIR")/.download.XXXXXX")"; then
+    dotfiles_msg "dotfiles install: neovim — stopped: cannot create a work directory under $(dirname "$NVIM_INSTALL_DIR")"
+    exit 1
+  fi
+  # shellcheck disable=SC2064
+  trap "rm -rf '$work'" EXIT
+
+  start_ts=$(date +%s)
+  dotfiles_msg "dotfiles install: neovim — downloading $NVIM_RELEASE_URL/$asset"
+  dotfiles_download "$NVIM_RELEASE_URL/$asset" "$work/$asset" || exit 1
+
+  actual="$(dotfiles_sha256 "$work/$asset")" || exit 1
+  if [[ "$actual" != "$expected" ]]; then
+    dotfiles_msg "dotfiles install: neovim — stopped: sha256 mismatch for $asset (expected $expected, got $actual)"
+    exit 1
+  fi
+
+  mkdir "$work/unpacked" || exit 1
+  if ! tar -xzf "$work/$asset" -C "$work/unpacked" --strip-components=1; then
+    dotfiles_msg "dotfiles install: neovim — stopped: could not unpack $asset (tar failed)"
+    exit 1
+  fi
+  if ! "$work/unpacked/bin/nvim" --version >/dev/null 2>&1; then
+    dotfiles_msg "dotfiles install: neovim — stopped: unpacked bin/nvim does not run on this machine ($asset)"
+    exit 1
+  fi
+  if ! mv "$work/unpacked" "$NVIM_INSTALL_DIR"; then
+    dotfiles_msg "dotfiles install: neovim — stopped: could not move the unpacked tree to $NVIM_INSTALL_DIR"
+    exit 1
+  fi
+  dotfiles_msg "dotfiles install: neovim — downloaded and verified ($(( $(date +%s) - start_ts ))s, unpacked to $NVIM_INSTALL_DIR)"
+)
+
+# Points NVIM_LINK_DIR/nvim at the unpacked binary; refuses to replace
+# anything else that is already there.
+dotfiles_nvim_link_binary() {
+  local target="${NVIM_INSTALL_DIR}/bin/nvim"
+  local link="${NVIM_LINK_DIR}/nvim"
+  if [[ -L "$link" ]] && [[ "$(readlink "$link")" == "$target" ]]; then
+    return 0
+  fi
+  if [[ -e "$link" || -L "$link" ]]; then
+    dotfiles_msg "dotfiles install: neovim — stopped: $link exists and is not a symlink to $target; move it away and re-run"
+    return 1
+  fi
+  mkdir -p "$NVIM_LINK_DIR"
+  ln -s "$target" "$link"
+}
+
+# Linux local/server: prints the install command for the first supported
+# package manager, or nothing when none is found.
+dotfiles_linux_pkg_install_cmd() {
+  local sudo=''
+  if [[ "$(id -u)" -ne 0 ]]; then
+    command -v sudo >/dev/null 2>&1 || return 0
+    sudo='sudo '
+  fi
+  if command -v apt-get >/dev/null 2>&1; then
+    printf '%s\n' "${sudo}apt-get update && ${sudo}apt-get install -y neovim"
+  elif command -v dnf >/dev/null 2>&1; then
+    printf '%s\n' "${sudo}dnf install -y neovim"
+  elif command -v apk >/dev/null 2>&1; then
+    printf '%s\n' "${sudo}apk add neovim"
+  fi
+}
+
+# Makes sure an nvim binary exists. Prints exactly one completion line that
+# says which source was used.
+dotfiles_ensure_nvim() {
+  local profile="$1"
+  local os="$2"
+  local existing cmd
+
+  if existing="$(command -v nvim)"; then
+    dotfiles_msg "dotfiles install: neovim — already installed: $existing ($("$existing" --version | head -n 1))"
+    return 0
+  fi
+
+  if [[ "$os" == linux && "$profile" != portable ]]; then
+    cmd="$(dotfiles_linux_pkg_install_cmd)"
+    if [[ -n "$cmd" ]]; then
+      dotfiles_msg "dotfiles install: neovim — installing with package manager: $cmd"
+      if ! bash -c "$cmd"; then
+        dotfiles_msg "dotfiles install: neovim — stopped: package manager install failed ($cmd); fix it or install neovim manually, then re-run"
+        return 1
+      fi
+      if ! existing="$(command -v nvim)"; then
+        dotfiles_msg "dotfiles install: neovim — stopped: package installed but nvim is not on PATH ($PATH)"
+        return 1
+      fi
+      dotfiles_msg "dotfiles install: neovim — installed via package manager: $existing ($("$existing" --version | head -n 1))"
+      return 0
+    fi
+    dotfiles_msg 'dotfiles install: neovim — no usable package manager (apt-get/dnf/apk with root or sudo); falling back to the official tarball'
+  fi
+
+  if [[ -x "${NVIM_INSTALL_DIR}/bin/nvim" ]]; then
+    dotfiles_msg "dotfiles install: neovim — reusing earlier unpack at $NVIM_INSTALL_DIR"
+  else
+    dotfiles_nvim_install_tarball "$os" || return 1
+  fi
+  dotfiles_nvim_link_binary || return 1
+  dotfiles_msg "dotfiles install: neovim — installed via official tarball $NVIM_VERSION: ${NVIM_LINK_DIR}/nvim -> ${NVIM_INSTALL_DIR}/bin/nvim; PATH dir $NVIM_LINK_DIR (new shells pick it up via .bashrc; this shell: export PATH=\"$NVIM_LINK_DIR:\$PATH\")"
+}
+
 main() {
   local os profile start_ts
 
   start_ts=$(date +%s)
-  dotfiles_msg 'dotfiles install: step 1/3 detect OS — starting'
+  dotfiles_msg 'dotfiles install: step 1/4 detect OS — starting'
   os="$(dotfiles_detect_os)"
-  dotfiles_msg "dotfiles install: step 1/3 detect OS — done (os=$os, $(( $(date +%s) - start_ts ))s)"
+  dotfiles_msg "dotfiles install: step 1/4 detect OS — done (os=$os, $(( $(date +%s) - start_ts ))s)"
 
   if [[ "$os" == windows ]]; then
-    dotfiles_msg 'dotfiles install: symlink step applies to Unix only; on Windows use Install-Dotfiles.ps1 (slice 5)'
+    dotfiles_msg 'dotfiles install: Neovim and symlink steps apply to Unix only; on Windows use Install-Dotfiles.ps1 (slice 5)'
   fi
 
   start_ts=$(date +%s)
-  dotfiles_msg 'dotfiles install: step 2/3 select profile — starting'
+  dotfiles_msg 'dotfiles install: step 2/4 select profile — starting'
   profile="$(dotfiles_prompt_profile)"
   dotfiles_msg "dotfiles install: selected profile=$profile"
 
@@ -254,21 +462,35 @@ main() {
     dotfiles_msg "dotfiles install: stopped — profile server is only allowed on linux (detected OS=$os); did not write $PROFILE_FILE"
     exit 1
   fi
+  dotfiles_msg "dotfiles install: step 2/4 select profile — done ($(( $(date +%s) - start_ts ))s)"
 
+  # Neovim comes before the profile write: if it fails, ~/.dotfiles-profile
+  # is left exactly as it was.
+  start_ts=$(date +%s)
+  dotfiles_msg 'dotfiles install: step 3/4 ensure Neovim — starting'
+  if [[ "$os" == darwin || "$os" == linux ]]; then
+    if ! dotfiles_ensure_nvim "$profile" "$os"; then
+      dotfiles_msg "dotfiles install: stopped at step 3/4 ($(( $(date +%s) - start_ts ))s); did not write $PROFILE_FILE or create links"
+      exit 1
+    fi
+  else
+    dotfiles_msg 'dotfiles install: step 3/4 ensure Neovim — skipped (non-Unix OS)'
+  fi
+  dotfiles_msg "dotfiles install: step 3/4 ensure Neovim — done ($(( $(date +%s) - start_ts ))s)"
+
+  start_ts=$(date +%s)
+  dotfiles_msg 'dotfiles install: step 4/4 write profile and symlink dotfiles — starting'
   printf '%s\n' "$profile" >"$PROFILE_FILE"
-  dotfiles_msg "dotfiles install: step 2/3 select profile — done ($(( $(date +%s) - start_ts ))s)"
   dotfiles_msg "dotfiles install: wrote $PROFILE_FILE (1 line): $profile"
 
   profile="$(dotfiles_read_profile_file)"
 
-  start_ts=$(date +%s)
-  dotfiles_msg 'dotfiles install: step 3/3 symlink dotfiles — starting'
   if [[ "$os" == darwin || "$os" == linux ]]; then
     dotfiles_apply_symlinks "$profile" "$os"
   else
-    dotfiles_msg 'dotfiles install: step 3/3 symlink dotfiles — skipped (non-Unix OS)'
+    dotfiles_msg 'dotfiles install: symlinks skipped (non-Unix OS)'
   fi
-  dotfiles_msg "dotfiles install: step 3/3 symlink dotfiles — done ($(( $(date +%s) - start_ts ))s)"
+  dotfiles_msg "dotfiles install: step 4/4 write profile and symlink dotfiles — done ($(( $(date +%s) - start_ts ))s)"
   dotfiles_msg "dotfiles install: complete — profile=$profile os=$os"
 }
 

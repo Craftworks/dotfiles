@@ -141,7 +141,7 @@ Neovim を中心にするのは、**init 1本**でターミナル・Cursor 内�
 
 - `uname -m`（または同等）で `x86_64` / `arm64` を判別する。
 - それぞれに対応する公式バイナリ（Intel 用 / Apple Silicon 用の tar.gz）を選び、誤ったアーキテクチャの zip を落とさない。
-- Rosetta 上の x86_64 シェルで動いている場合も、**実行環境のマシンアーキテクチャ**に合わせて選ぶ（判定ロジックは install スクリプトに明文化する）。
+- Rosetta 上の x86_64 シェルで動いている場合も、**CPU の本来のアーキテクチャ**に合わせて選ぶ（例: `sysctl.proc_translated=1` のとき arm64 の tarball）。シェルが報告する `uname -m` だけを信頼しない。
 
 ### GUI（NeoVide）
 
