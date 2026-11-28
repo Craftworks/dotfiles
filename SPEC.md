@@ -116,7 +116,7 @@ OS を検出
 **`portable` のエディタ**
 
 - 可能ならインストーラで Neovim バイナリを確保。**vim-plug も Neovim 用プラグインも入れない**（設定・マップ・文字コード程度の最小 init）。
-- `vi` / `vim` しか無い場合は、別途用意する極小の `vimrc.minimal` にフォールバック（README で説明）。
+- `vi` / `vim` しか無い場合は、同じ `nvim/init.vim` を `vim -N -u` で読む（Vim 8.0.1630 以降、README で説明）。別の極小 vimrc は用意しない。
 
 ### vim-plug と Neovim プラグイン（インストーラの責務）
 
@@ -186,7 +186,6 @@ Install-Dotfiles.ps1
 install-pins.env    # 両インストーラ共通のバージョン / sha256
 nvim/
   init.vim          # .vimrc から移行。~/.dotfiles-profile を読む
-  vimrc.minimal     # フォールバック用（任意）
 powershell/
   profile.ps1       # 断片。リンクまたは dot-source
 cursor/
