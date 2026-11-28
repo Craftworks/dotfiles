@@ -22,7 +22,7 @@ endif
 let s:plugins_ready = 0
 if g:dotfiles_profile !=# 'portable'
   if empty(globpath(&runtimepath, 'autoload/plug.vim'))
-    echomsg 'dotfiles: vim-plug not found (autoload/plug.vim); plugins disabled. Install vim-plug, then :PlugInstall.'
+    echomsg 'dotfiles: vim-plug not found (autoload/plug.vim); plugins disabled. Re-run install.sh (local/server), or install vim-plug and :PlugInstall.'
   else
     call plug#begin()
     Plug 'tomasr/molokai'
@@ -37,7 +37,7 @@ if g:dotfiles_profile !=# 'portable'
     if empty(s:plugins_missing)
       let s:plugins_ready = 1
     else
-      echomsg 'dotfiles: ' . len(s:plugins_missing) . ' plugin(s) not installed (' . join(s:plugins_missing, ', ') . '); run :PlugInstall.'
+      echomsg 'dotfiles: ' . len(s:plugins_missing) . ' plugin(s) not installed (' . join(s:plugins_missing, ', ') . '); re-run install.sh or :PlugInstall.'
     endif
   endif
 endif

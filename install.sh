@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# Profile selection, Neovim bootstrap, ~/.dotfiles-profile, and
-# home → repo symlinks (Unix).
+# Profile selection, Neovim bootstrap, ~/.dotfiles-profile, home → repo
+# symlinks, and vim-plug / PlugInstall (Unix).
 set -euo pipefail
 
 PROFILE_FILE="${HOME}/.dotfiles-profile"
 DOTFILES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# vim-plug bootstrap — pin commit and plug.vim sha256 together.
+VIM_PLUG_COMMIT='4c4e56b5f7384369927a075804b6a17de7644edd'
+VIM_PLUG_URL="https://raw.githubusercontent.com/junegunn/vim-plug/${VIM_PLUG_COMMIT}/plug.vim"
+VIM_PLUG_SHA256='f2e856512c982063d0f4353744a29208e98fc622a474209e3a022969c974654a'
+VIM_PLUG_AUTOLOAD="${XDG_DATA_HOME:-${HOME}/.local/share}/nvim/site/autoload/plug.vim"
 
 # Neovim bootstrap — the only place the version, URL, and checksums live.
 # Bump NVIM_VERSION and every sha256 together (from the release page's
@@ -297,16 +303,16 @@ dotfiles_download() {
     rc=0
     code="$(curl -fsSL --connect-timeout 15 --max-time 600 --retry 2 -o "$out" -w '%{http_code}' "$url")" || rc=$?
     if [[ "$rc" -ne 0 ]]; then
-      dotfiles_msg "dotfiles install: neovim — stopped: download failed (curl exit=$rc, HTTP ${code:-none}) for $url"
+      dotfiles_msg "dotfiles install: stopped: download failed (curl exit=$rc, HTTP ${code:-none}) for $url"
       return 1
     fi
   elif command -v wget >/dev/null 2>&1; then
     if ! wget -q -T 30 -t 2 -O "$out" "$url"; then
-      dotfiles_msg "dotfiles install: neovim — stopped: download failed (wget) for $url"
+      dotfiles_msg "dotfiles install: stopped: download failed (wget) for $url"
       return 1
     fi
   else
-    dotfiles_msg 'dotfiles install: neovim — stopped: neither curl nor wget is available to download Neovim'
+    dotfiles_msg 'dotfiles install: stopped: neither curl nor wget is available to download'
     return 1
   fi
 }
@@ -317,7 +323,7 @@ dotfiles_sha256() {
   elif command -v shasum >/dev/null 2>&1; then
     shasum -a 256 "$1" | cut -d' ' -f1
   else
-    dotfiles_msg 'dotfiles install: neovim — stopped: neither sha256sum nor shasum is available to verify the download'
+    dotfiles_msg 'dotfiles install: stopped: neither sha256sum nor shasum is available to verify checksums'
     return 1
   fi
 }
@@ -441,20 +447,140 @@ dotfiles_ensure_nvim() {
   dotfiles_msg "dotfiles install: neovim — installed via official tarball $NVIM_VERSION: ${NVIM_LINK_DIR}/nvim -> ${NVIM_INSTALL_DIR}/bin/nvim; PATH dir $NVIM_LINK_DIR (new shells pick it up via .bashrc; this shell: export PATH=\"$NVIM_LINK_DIR:\$PATH\")"
 }
 
+# Ensures plug.vim exists at VIM_PLUG_AUTOLOAD with the pinned checksum.
+dotfiles_ensure_plug_vim() {
+  local dest="$VIM_PLUG_AUTOLOAD"
+  local actual
+  local tmp_dir tmp_file start_ts
+
+  if [[ -f "$dest" ]]; then
+    actual="$(dotfiles_sha256 "$dest")" || return 1
+    if [[ "$actual" == "$VIM_PLUG_SHA256" ]]; then
+      dotfiles_msg "dotfiles install: vim-plug — already present at $dest"
+      return 0
+    fi
+    dotfiles_msg "dotfiles install: vim-plug — replacing $dest (checksum mismatch)"
+  fi
+
+  if ! tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-plug.XXXXXX")"; then
+    dotfiles_msg 'dotfiles install: vim-plug — stopped: cannot create a temporary directory'
+    return 1
+  fi
+  tmp_file="${tmp_dir}/plug.vim"
+  start_ts=$(date +%s)
+  dotfiles_msg "dotfiles install: vim-plug — downloading $VIM_PLUG_URL"
+  dotfiles_download "$VIM_PLUG_URL" "$tmp_file" || {
+    rm -rf "$tmp_dir"
+    return 1
+  }
+  actual="$(dotfiles_sha256 "$tmp_file")" || {
+    rm -rf "$tmp_dir"
+    return 1
+  }
+  if [[ "$actual" != "$VIM_PLUG_SHA256" ]]; then
+    dotfiles_msg "dotfiles install: vim-plug — stopped: sha256 mismatch (expected $VIM_PLUG_SHA256, got $actual)"
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+  mkdir -p "$(dirname "$dest")" || {
+    rm -rf "$tmp_dir"
+    return 1
+  }
+  if ! mv "$tmp_file" "$dest"; then
+    dotfiles_msg "dotfiles install: vim-plug — stopped: could not move plug.vim to $dest"
+    rm -rf "$tmp_dir"
+    return 1
+  fi
+  rm -rf "$tmp_dir"
+  dotfiles_msg "dotfiles install: vim-plug — installed $dest ($(( $(date +%s) - start_ts ))s)"
+}
+
+# Runs headless PlugInstall for init.vim listed in nvim/init.vim (local/server only).
+dotfiles_plug_install() {
+  local nvim_bin start_ts log rc
+  if ! command -v git >/dev/null 2>&1; then
+    dotfiles_msg 'dotfiles install: vim-plug — stopped: git is required to clone plugins; install git and re-run'
+    return 1
+  fi
+  export PATH="${NVIM_LINK_DIR}:${PATH}"
+  nvim_bin="$(command -v nvim)" || true
+  if [[ -z "$nvim_bin" ]]; then
+    dotfiles_msg 'dotfiles install: vim-plug — stopped: nvim is not on PATH (re-run after Neovim bootstrap or open a new shell)'
+    return 1
+  fi
+
+  start_ts=$(date +%s)
+  dotfiles_msg 'dotfiles install: vim-plug — running nvim --headless "+PlugInstall --sync" +qa'
+  log="$(mktemp "${TMPDIR:-/tmp}/dotfiles-plug-install.XXXXXX.log")" || {
+    dotfiles_msg 'dotfiles install: vim-plug — stopped: cannot create a log file'
+    return 1
+  }
+  set +e
+  "$nvim_bin" --headless "+PlugInstall --sync" +qa >"$log" 2>&1
+  rc=$?
+  set -e
+  if [[ "$rc" -ne 0 ]]; then
+    dotfiles_msg "dotfiles install: vim-plug — stopped: PlugInstall failed (nvim exit $rc); output:"
+    sed 's/^/  /' "$log" >&2 || cat "$log" >&2
+    rm -f "$log"
+    return 1
+  fi
+  dotfiles_msg "dotfiles install: vim-plug — PlugInstall pass finished ($(( $(date +%s) - start_ts ))s); verifying plugin directories"
+
+  log="$(mktemp "${TMPDIR:-/tmp}/dotfiles-plug-verify.XXXXXX.log")" || {
+    dotfiles_msg 'dotfiles install: vim-plug — stopped: cannot create a verify log file'
+    return 1
+  }
+  set +e
+  "$nvim_bin" --headless \
+    '+let m = filter(keys(get(g:, "plugs", {})), "empty(g:plugs[v:val].dir) || !isdirectory(expand(g:plugs[v:val].dir))")' \
+    '+if len(m) > 0 | echohl ErrorMsg | echomsg "dotfiles install: missing plugins: ".join(m,", ") | cq 2 | endif' \
+    +qa \
+    >"$log" 2>&1
+  rc=$?
+  set -e
+  if [[ "$rc" -ne 0 ]]; then
+    dotfiles_msg "dotfiles install: vim-plug — stopped: one or more plugins were not installed (nvim exit $rc); output:"
+    sed 's/^/  /' "$log" >&2 || cat "$log" >&2
+    rm -f "$log"
+    return 1
+  fi
+  rm -f "$log"
+  dotfiles_msg "dotfiles install: vim-plug — PlugInstall verified ($(( $(date +%s) - start_ts ))s total)"
+}
+
+dotfiles_ensure_vim_plugins() {
+  local profile="$1"
+  case "$profile" in
+    portable)
+      dotfiles_msg 'dotfiles install: vim-plug — skipped (profile portable)'
+      return 0
+      ;;
+    local | server)
+      dotfiles_ensure_plug_vim || return 1
+      dotfiles_plug_install || return 1
+      ;;
+    *)
+      dotfiles_msg "dotfiles install: vim-plug — stopped: unknown profile $profile"
+      return 1
+      ;;
+  esac
+}
+
 main() {
   local os profile start_ts
 
   start_ts=$(date +%s)
-  dotfiles_msg 'dotfiles install: step 1/4 detect OS — starting'
+  dotfiles_msg 'dotfiles install: step 1/5 detect OS — starting'
   os="$(dotfiles_detect_os)"
-  dotfiles_msg "dotfiles install: step 1/4 detect OS — done (os=$os, $(( $(date +%s) - start_ts ))s)"
+  dotfiles_msg "dotfiles install: step 1/5 detect OS — done (os=$os, $(( $(date +%s) - start_ts ))s)"
 
   if [[ "$os" == windows ]]; then
     dotfiles_msg 'dotfiles install: Neovim and symlink steps apply to Unix only; on Windows use Install-Dotfiles.ps1 (slice 5)'
   fi
 
   start_ts=$(date +%s)
-  dotfiles_msg 'dotfiles install: step 2/4 select profile — starting'
+  dotfiles_msg 'dotfiles install: step 2/5 select profile — starting'
   profile="$(dotfiles_prompt_profile)"
   dotfiles_msg "dotfiles install: selected profile=$profile"
 
@@ -462,24 +588,24 @@ main() {
     dotfiles_msg "dotfiles install: stopped — profile server is only allowed on linux (detected OS=$os); did not write $PROFILE_FILE"
     exit 1
   fi
-  dotfiles_msg "dotfiles install: step 2/4 select profile — done ($(( $(date +%s) - start_ts ))s)"
+  dotfiles_msg "dotfiles install: step 2/5 select profile — done ($(( $(date +%s) - start_ts ))s)"
 
   # Neovim comes before the profile write: if it fails, ~/.dotfiles-profile
   # is left exactly as it was.
   start_ts=$(date +%s)
-  dotfiles_msg 'dotfiles install: step 3/4 ensure Neovim — starting'
+  dotfiles_msg 'dotfiles install: step 3/5 ensure Neovim — starting'
   if [[ "$os" == darwin || "$os" == linux ]]; then
     if ! dotfiles_ensure_nvim "$profile" "$os"; then
-      dotfiles_msg "dotfiles install: stopped at step 3/4 ($(( $(date +%s) - start_ts ))s); did not write $PROFILE_FILE or create links"
+      dotfiles_msg "dotfiles install: stopped at step 3/5 ($(( $(date +%s) - start_ts ))s); did not write $PROFILE_FILE or create links"
       exit 1
     fi
   else
-    dotfiles_msg 'dotfiles install: step 3/4 ensure Neovim — skipped (non-Unix OS)'
+    dotfiles_msg 'dotfiles install: step 3/5 ensure Neovim — skipped (non-Unix OS)'
   fi
-  dotfiles_msg "dotfiles install: step 3/4 ensure Neovim — done ($(( $(date +%s) - start_ts ))s)"
+  dotfiles_msg "dotfiles install: step 3/5 ensure Neovim — done ($(( $(date +%s) - start_ts ))s)"
 
   start_ts=$(date +%s)
-  dotfiles_msg 'dotfiles install: step 4/4 write profile and symlink dotfiles — starting'
+  dotfiles_msg 'dotfiles install: step 4/5 write profile and symlink dotfiles — starting'
   printf '%s\n' "$profile" >"$PROFILE_FILE"
   dotfiles_msg "dotfiles install: wrote $PROFILE_FILE (1 line): $profile"
 
@@ -490,7 +616,19 @@ main() {
   else
     dotfiles_msg 'dotfiles install: symlinks skipped (non-Unix OS)'
   fi
-  dotfiles_msg "dotfiles install: step 4/4 write profile and symlink dotfiles — done ($(( $(date +%s) - start_ts ))s)"
+  dotfiles_msg "dotfiles install: step 4/5 write profile and symlink dotfiles — done ($(( $(date +%s) - start_ts ))s)"
+
+  start_ts=$(date +%s)
+  dotfiles_msg 'dotfiles install: step 5/5 vim-plug and Neovim plugins — starting'
+  if [[ "$os" == darwin || "$os" == linux ]]; then
+    if ! dotfiles_ensure_vim_plugins "$profile"; then
+      dotfiles_msg "dotfiles install: stopped at step 5/5 ($(( $(date +%s) - start_ts ))s); $PROFILE_FILE and symlinks are already in place — fix the error above and re-run"
+      exit 1
+    fi
+  else
+    dotfiles_msg 'dotfiles install: step 5/5 vim-plug — skipped (non-Unix OS)'
+  fi
+  dotfiles_msg "dotfiles install: step 5/5 vim-plug and Neovim plugins — done ($(( $(date +%s) - start_ts ))s)"
   dotfiles_msg "dotfiles install: complete — profile=$profile os=$os"
 }
 

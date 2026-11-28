@@ -112,8 +112,25 @@ OS を検出
 
 **`portable` のエディタ**
 
-- 可能ならインストーラで Neovim バイナリを確保。**vim-plug プラグインは使わない**（設定・マップ・文字コード程度の最小 init）。
+- 可能ならインストーラで Neovim バイナリを確保。**vim-plug も Neovim 用プラグインも入れない**（設定・マップ・文字コード程度の最小 init）。
 - `vi` / `vim` しか無い場合は、別途用意する極小の `vimrc.minimal` にフォールバック（README で説明）。
+
+### vim-plug と Neovim プラグイン（インストーラの責務）
+
+| プロファイル | インストーラ |
+|--------------|----------------|
+| `portable` | **実行しない** |
+| `local` / `server` | **実行する**（`git` と HTTPS が必要） |
+
+手順の契約（Unix の `install.sh`。Windows の `Install-Dotfiles.ps1` も同じ意味で揃える）:
+
+1. **Neovim の symlink 後**に行う（`nvim/init.vim` が読めること）。
+2. `plug.vim` を **`~/.local/share/nvim/site/autoload/plug.vim`**（`$XDG_DATA_HOME` 尊重）へ配置する。コミット・URL・sha256 は **install スクリプト内だけ**が正本（`latest` や master 追従は禁止）。既存の `plug.vim` がありピン留め checksum と一致しない場合は**上書き**する（`~/bin/nvim` の衝突チェックより緩い）。
+3. `nvim --headless "+PlugInstall --sync" +qa` で、`init.vim` に列挙したプラグインを取得する。
+4. `PlugInstall` のあと、headless で **`g:plugs` の各ディレクトリが存在するか**を確認し、欠けていれば **終了コード非ゼロ**（Neovim は clone 失敗でも 0 を返し得るため）。
+5. `git` が無い、検証に失敗した、または上記が失敗した場合は **明確に終了コード非ゼロ**とし、**再実行可能**であることをメッセージに書く。`~/.dotfiles-profile` と symlink はステップ 4 済みのため残り得る。
+
+プラグイン一覧の正本は **`nvim/init.vim` のみ**。README や SPEC に一覧を重複しない。
 
 ### 他の「流派」を選ばない理由（要約）
 
@@ -190,6 +207,7 @@ Makefile            # 薄いラッパ、または install.sh に置き換え
 - [ ] `main` を公開。レガシーブランチはタグのうえで origin から削除。
 - [ ] 対話インストールが `~/.dotfiles-profile` を書き、プロファイル × OS の表どおりに動く。
 - [ ] Neovim の SSOT は `nvim/init.vim`。LSP / ddc / denops を削除。非 portable では molokai + ALE + snippet 等を維持。
+- [ ] `local` / `server` で install が vim-plug と `PlugInstall` まで自動化。`portable` では実行しない。
 - [ ] Windows で Neovim が無ければ zip で確保。PowerShell profile を `local` / `portable` で有効化。
 - [ ] macOS で tar.gz ブートストラップ（Intel / Apple Silicon 判別付き）を実装・文書化（NeoVide なし）。
 - [ ] `local` で Cursor の keybindings / settings を入れる。rules / skills は別 repo のまま。
