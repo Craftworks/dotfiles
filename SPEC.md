@@ -125,7 +125,7 @@ OS を検出
 手順の契約（Unix の `install.sh`。Windows の `Install-Dotfiles.ps1` も同じ意味で揃える）:
 
 1. **Neovim の symlink 後**に行う（`nvim/init.vim` が読めること）。
-2. `plug.vim` を **`~/.local/share/nvim/site/autoload/plug.vim`**（`$XDG_DATA_HOME` 尊重）へ配置する。コミット・URL・sha256 は **install スクリプト内だけ**が正本（`latest` や master 追従は禁止）。既存の `plug.vim` がありピン留め checksum と一致しない場合は**上書き**する（`~/bin/nvim` の衝突チェックより緩い）。
+2. `plug.vim` を **`~/.local/share/nvim/site/autoload/plug.vim`**（`$XDG_DATA_HOME` 尊重）へ配置する。コミットと sha256 は **`install-pins.env` だけ**が正本（`latest` や master 追従は禁止）。既存の `plug.vim` がありピン留め checksum と一致しない場合は**上書き**する（`~/bin/nvim` の衝突チェックより緩い）。
 3. `nvim --headless "+PlugInstall --sync" +qa` で、`init.vim` に列挙したプラグインを取得する。
 4. `PlugInstall` のあと、headless で **`g:plugs` の各ディレクトリが存在するか**を確認し、欠けていれば **終了コード非ゼロ**（Neovim は clone 失敗でも 0 を返し得るため）。
 5. `git` が無い、検証に失敗した、または上記が失敗した場合は **明確に終了コード非ゼロ**とし、**再実行可能**であることをメッセージに書く。`~/.dotfiles-profile` と symlink はステップ 4 済みのため残り得る。
@@ -152,7 +152,7 @@ Neovim を中心にするのは、**init 1本**でターミナル・Cursor 内�
 | macOS（portable 等） | CPU アーキテクチャを判定し、**Intel（x86_64）か Apple Silicon（arm64）か**に応じた **Neovim macOS 公式 tar.gz** を取得して展開し、`bin` を PATH に追加（カフェ Mac では **NeoVide は入れない**） |
 | Linux | `local` / `server` ではパッケージマネージャを優先。`portable` では公式バイナリ tarball を README / スクリプトで明示 |
 
-ダウンロード URL とバージョンはインストーラと同じ場所に固定し（SSOT）、常に latest にはしない。
+バージョンと sha256 は **`install-pins.env` だけ**に固定し（SSOT）、常に latest にはしない。`install.sh` と `Install-Dotfiles.ps1` は同じ規則（`KEY='value'` 行のみ、評価しない）で読み、値をスクリプトに複製しない。
 
 **macOS のアーキテクチャ判定**（インストーラの責務）:
 
@@ -180,6 +180,7 @@ README.md
 SPEC.md
 install.sh
 Install-Dotfiles.ps1
+install-pins.env    # 両インストーラ共通のバージョン / sha256
 nvim/
   init.vim          # .vimrc から移行。~/.dotfiles-profile を読む
   vimrc.minimal     # フォールバック用（任意）

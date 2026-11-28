@@ -6,34 +6,60 @@ set -euo pipefail
 PROFILE_FILE="${HOME}/.dotfiles-profile"
 DOTFILES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-# vim-plug bootstrap — pin commit and plug.vim sha256 together.
-VIM_PLUG_COMMIT='4c4e56b5f7384369927a075804b6a17de7644edd'
+dotfiles_msg() {
+  printf '%s\n' "$*" >&2
+}
+
+# Loads install-pins.env (shared with Install-Dotfiles.ps1; format contract
+# is in that file). Only KEY='value' lines are accepted and nothing is
+# executed, so both installers read exactly the same values.
+dotfiles_load_pins() {
+  local file="${DOTFILES_ROOT}/install-pins.env"
+  local re="^([A-Za-z0-9_]+)='([^']*)'$"
+  local line n=0 key
+  if [[ ! -f "$file" ]]; then
+    dotfiles_msg "dotfiles install: stopped — missing $file (pinned versions); restore it from git"
+    exit 1
+  fi
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    n=$((n + 1))
+    [[ -z "$line" || "$line" == \#* ]] && continue
+    if [[ ! "$line" =~ $re ]]; then
+      dotfiles_msg "dotfiles install: stopped — $file line $n is not KEY='value': $line"
+      exit 1
+    fi
+    printf -v "PIN_${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}"
+  done <"$file"
+  for key in NVIM_VERSION NVIM_SHA256_macos_arm64 NVIM_SHA256_macos_x86_64 \
+    NVIM_SHA256_linux_arm64 NVIM_SHA256_linux_x86_64 VIM_PLUG_COMMIT VIM_PLUG_SHA256; do
+    key="PIN_${key}"
+    if [[ -z "${!key:-}" ]]; then
+      dotfiles_msg "dotfiles install: stopped — $file has no value for ${key#PIN_}"
+      exit 1
+    fi
+  done
+}
+dotfiles_load_pins
+
+VIM_PLUG_COMMIT="$PIN_VIM_PLUG_COMMIT"
 VIM_PLUG_URL="https://raw.githubusercontent.com/junegunn/vim-plug/${VIM_PLUG_COMMIT}/plug.vim"
-VIM_PLUG_SHA256='f2e856512c982063d0f4353744a29208e98fc622a474209e3a022969c974654a'
+VIM_PLUG_SHA256="$PIN_VIM_PLUG_SHA256"
 VIM_PLUG_AUTOLOAD="${XDG_DATA_HOME:-${HOME}/.local/share}/nvim/site/autoload/plug.vim"
 
-# Neovim bootstrap — the only place the version, URL, and checksums live.
-# Bump NVIM_VERSION and every sha256 together (from the release page's
-# asset digests). Never point this at "stable" or "latest".
-NVIM_VERSION='v0.12.6'
+NVIM_VERSION="$PIN_NVIM_VERSION"
 NVIM_RELEASE_URL="https://github.com/neovim/neovim/releases/download/${NVIM_VERSION}"
 # Tarball is unpacked to NVIM_INSTALL_DIR; NVIM_LINK_DIR/nvim points at its
 # bin/nvim. ~/bin is already put on PATH by .bashrc when it exists.
 NVIM_INSTALL_DIR="${HOME}/.local/nvim/${NVIM_VERSION}"
 NVIM_LINK_DIR="${HOME}/bin"
 
+# nvim-macos-arm64.tar.gz -> PIN_NVIM_SHA256_macos_arm64
 dotfiles_nvim_asset_sha256() {
-  case "$1" in
-    nvim-macos-arm64.tar.gz) printf '%s\n' '1dbd148222b051ba6c307c4d17a318ed083df018a4f6a5a0ce46955ffc9ab87b' ;;
-    nvim-macos-x86_64.tar.gz) printf '%s\n' '481424f1dbc85f637d57e47d27d042aa9c883e5a4fe9ee64fc4ee9573b221998' ;;
-    nvim-linux-arm64.tar.gz) printf '%s\n' '8f1f64a0bdb97247034038c3823c6cbad5bdf9ecd5751b85494b71c3ee04c815' ;;
-    nvim-linux-x86_64.tar.gz) printf '%s\n' '474430d53e6264f6d6dd18db42d6dc9df3a1b56ca9e88a325bbf860e1a811d87' ;;
-    *) return 1 ;;
-  esac
-}
-
-dotfiles_msg() {
-  printf '%s\n' "$*" >&2
+  local key="${1#nvim-}"
+  key="PIN_NVIM_SHA256_${key%.tar.gz}"
+  key="${key//-/_}"
+  [[ -n "${!key:-}" ]] || return 1
+  printf '%s\n' "${!key}"
 }
 
 dotfiles_detect_os() {
