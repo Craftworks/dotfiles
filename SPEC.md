@@ -66,12 +66,14 @@ OS を検出
 
 - **Linux / macOS**: `bash` のディスパッチャ（`.bashrc` が `.bashrc-linux` / `.bashrc-darwin` を読む）。エイリアスは `.bash_aliases` + OS 断片。
 - **Windows**: **PowerShell** を第一級（`Install-Dotfiles.ps1`、repo 内の profile 断片）。既定経路で Make / bash を要求しない。
+  - 断片 `powershell/profile.ps1` は、`$PROFILE.CurrentUserAllHosts` に追記する dot-source 1 行で読み込む。
+  - 実行ポリシーで profile が読めない場合、インストーラは変更せずに警告と解除コマンドを出す。
 - **brew / muse / Claude 関連**: OS 断片内に残し、OS 検出で切り替える（ブランチは使わない）。
 
 ### 任意のローカル上書き
 
 - brew / muse / claude の**既定**は repo の断片に置く。
-- マシン固有のパスは、gitignore した `*-local` や `profile.local.ps1` で上書き（README に記載）。
+- マシン固有のパスは、gitignore した `*-local` や `powershell/profile.local.ps1` で上書き（README に記載）。
 
 ## Cursor
 
@@ -94,6 +96,7 @@ OS を検出
 
 - **Neovim** と**共通の init** 1本（vimscript の `init.vim`。旧 `.vimrc` から移行）。
 - 設定の置き場: `~/.config/nvim/init.vim` → リポ内の正本へ symlink（インストーラが作成）。
+  - Windows は `stdpath('config')`（通常 `%LOCALAPPDATA%\nvim`）。symlink が権限で作れない場合は、正本を `source` するだけのスタブを書き、その旨を出力する。
 - **NeoVide** は macOS / Windows の `local` で、インストール時にユーザーが選んだ場合のみ（旧 MacVim / gVim の代わり。**`.gvimrc` は別管理しない**）。
 
 **廃止するもの**
@@ -125,7 +128,7 @@ OS を検出
 手順の契約（Unix の `install.sh`。Windows の `Install-Dotfiles.ps1` も同じ意味で揃える）:
 
 1. **Neovim の symlink 後**に行う（`nvim/init.vim` が読めること）。
-2. `plug.vim` を **`~/.local/share/nvim/site/autoload/plug.vim`**（`$XDG_DATA_HOME` 尊重）へ配置する。コミットと sha256 は **`install-pins.env` だけ**が正本（`latest` や master 追従は禁止）。既存の `plug.vim` がありピン留め checksum と一致しない場合は**上書き**する（`~/bin/nvim` の衝突チェックより緩い）。
+2. `plug.vim` を **`~/.local/share/nvim/site/autoload/plug.vim`**（`$XDG_DATA_HOME` 尊重。Windows は `stdpath('data')`、通常 `%LOCALAPPDATA%\nvim-data`）へ配置する。コミットと sha256 は **`install-pins.env` だけ**が正本（`latest` や master 追従は禁止）。既存の `plug.vim` がありピン留め checksum と一致しない場合は**上書き**する（`~/bin/nvim` の衝突チェックより緩い）。
 3. `nvim --headless "+PlugInstall --sync" +qa` で、`init.vim` に列挙したプラグインを取得する。
 4. `PlugInstall` のあと、headless で **`g:plugs` の各ディレクトリが存在するか**を確認し、欠けていれば **終了コード非ゼロ**（Neovim は clone 失敗でも 0 を返し得るため）。
 5. `git` が無い、検証に失敗した、または上記が失敗した場合は **明確に終了コード非ゼロ**とし、**再実行可能**であることをメッセージに書く。`~/.dotfiles-profile` と symlink はステップ 4 済みのため残り得る。
