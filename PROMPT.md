@@ -1,4 +1,4 @@
-# PROMPT.md
+# [PROMPT.md](http://PROMPT.md)
 
 ## 非目標
 
@@ -29,8 +29,9 @@
 
 ### Neovim のブートストラップ
 
+- **macOS / Linux**: 全プロファイルで公式 tarball を `~/.local/nvim/<version>/` に展開し、`~/.local/bin/nvim` から symlink する。PATH 上の既存 nvim（Homebrew、パッケージマネージャ）は使わない。
 - **macOS**: CPU の本来のアーキテクチャで tar.gz を選ぶ。`sysctl.proc_translated=1` なら arm64。
-- **Linux**: `local` / `server` はパッケージマネージャ優先、`portable` は公式 tarball。
+- **`~/.local/bin/vi`**: `~/.local/bin/nvim` と同じ実体への symlink。無ければ作り、正しければ何もしない。壊れた symlink、別の実体への symlink、通常ファイルは、何があるか（symlink なら指し先）を表示して置き換えるか確認する。断られたとき、または stdin が端末でないときは、置き換えずに非ゼロで止める。
 - **Windows**: win64 zip をユーザー書き込み可能な場所に展開し、`bin` を PATH に追加する。権限で symlink が作れないときは、`init.vim` を `source` するスタブを書いて、その旨を出力する。
 
 ### vim-plug
@@ -61,6 +62,8 @@
 - [x] `local` / `server` で vim-plug と PlugInstall を自動化（Unix / Windows）。
 - [x] Windows で Neovim の zip ブートストラップと PowerShell profile の有効化。
 - [x] macOS の tar.gz ブートストラップ（Intel / Apple Silicon 判別）。
+- [x] macOS / Linux で `vi` が Neovim を起動する（`~/.local/bin/vi`。確認は macOS のみ）。
+- [ ] Windows で `vi` が Neovim を起動する（`vi.cmd`）。
 - [ ] `local` で Cursor の settings / keybindings をリンク（`cursor/` がまだ無い）。
 - [ ] macOS / Windows の `local` で、Neovide を入れるかどうかをインストーラが質問する（現状は macOS のみ `download-neovide.sh` を別途実行、Windows は手段なし）。
 

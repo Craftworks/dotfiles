@@ -1,7 +1,6 @@
 [core]
     autocrlf = input
     pager = LESS=-R less
-    editor = /usr/local/bin/vi
 
 [color]
     ui = true
