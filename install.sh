@@ -313,7 +313,7 @@ dotfiles_nvim_asset() {
         x86_64) printf '%s\n' 'nvim-linux-x86_64.tar.gz' ;;
         aarch64 | arm64) printf '%s\n' 'nvim-linux-arm64.tar.gz' ;;
         *)
-          dotfiles_msg "dotfiles install: neovim — stopped: no official tarball for Linux architecture $machine; install neovim manually and re-run"
+          dotfiles_msg "dotfiles install: neovim — stopped: no official tarball for Linux architecture $machine (supported: x86_64, aarch64 / arm64); nothing was changed — on this machine use Vim with this config instead (README: Vim しか無いとき)"
           return 1
           ;;
       esac
@@ -402,19 +402,84 @@ dotfiles_nvim_install_tarball() (
 )
 
 # Points NVIM_LINK_DIR/nvim at the unpacked binary; refuses to replace
-# anything else that is already there.
+# anything else that is already there. Reports created / already correct.
 dotfiles_nvim_link_binary() {
   local target="${NVIM_INSTALL_DIR}/bin/nvim"
   local link="${NVIM_LINK_DIR}/nvim"
   if [[ -L "$link" ]] && [[ "$(readlink "$link")" == "$target" ]]; then
+    dotfiles_msg "dotfiles install: neovim — link already correct: $link -> $target"
     return 0
   fi
   if [[ -e "$link" || -L "$link" ]]; then
     dotfiles_msg "dotfiles install: neovim — stopped: $link exists and is not a symlink to $target; move it away and re-run"
     return 1
   fi
-  mkdir -p "$NVIM_LINK_DIR"
-  ln -s "$target" "$link"
+  if ! mkdir -p "$NVIM_LINK_DIR" || ! ln -s "$target" "$link"; then
+    dotfiles_msg "dotfiles install: neovim — stopped: could not create $link -> $target (see the error above); check that $NVIM_LINK_DIR is a writable directory and re-run"
+    return 1
+  fi
+  dotfiles_msg "dotfiles install: neovim — link created: $link -> $target"
+}
+
+# Points NVIM_LINK_DIR/vi at the same binary as NVIM_LINK_DIR/nvim.
+#   missing                              -> create
+#   symlink resolving to that binary     -> nothing (relative links count)
+#   broken / other symlink, regular file -> show what is there and ask;
+#                                           declined or non-interactive -> fail
+#   anything else (directory, ...)       -> fail without asking
+# Never replaces anything without an explicit "y" from a terminal, and fails
+# when ln fails, so "created" / "replaced" are only printed for a real link.
+dotfiles_vi_link() {
+  local target="${NVIM_INSTALL_DIR}/bin/nvim"
+  local link="${NVIM_LINK_DIR}/vi"
+  local what answer current
+
+  if [[ -L "$link" ]]; then
+    current="$(readlink "$link")"
+    # -ef compares the resolved files (device + inode), not the link text.
+    if [[ "$link" -ef "$target" ]]; then
+      dotfiles_msg "dotfiles install: vi — already correct: $link -> $current (resolves to $target)"
+      return 0
+    fi
+    if [[ -e "$link" ]]; then
+      what="symlink to another existing file: $link -> $current"
+    else
+      what="broken symlink: $link -> $current (target does not exist)"
+    fi
+  elif [[ -f "$link" ]]; then
+    what="regular file: $link ($(wc -c <"$link" | tr -d ' ') bytes; replacing deletes it)"
+  elif [[ -e "$link" ]]; then
+    dotfiles_msg "dotfiles install: vi — stopped: $link exists and is not a file or symlink; move it away and re-run (nothing changed)"
+    return 1
+  else
+    if ! mkdir -p "$NVIM_LINK_DIR" || ! ln -s "$target" "$link"; then
+      dotfiles_msg "dotfiles install: vi — stopped: could not create $link -> $target (see the error above); check that $NVIM_LINK_DIR is a writable directory and re-run"
+      return 1
+    fi
+    dotfiles_msg "dotfiles install: vi — created: $link -> $target"
+    return 0
+  fi
+
+  dotfiles_msg "dotfiles install: vi — found $what"
+  if [[ ! -t 0 ]]; then
+    dotfiles_msg "dotfiles install: vi — stopped: not replacing without confirmation (stdin is not a terminal); run interactively, or move $link away and re-run (nothing changed)"
+    return 1
+  fi
+  printf 'Replace it with %s -> %s? [y/N]: ' "$link" "$target" >&2
+  read -r answer || answer=''
+  case "$answer" in
+    y | Y | yes | YES)
+      if ! ln -sfn "$target" "$link"; then
+        dotfiles_msg "dotfiles install: vi — stopped: could not replace $link (see the error above); it may be unchanged or removed — check it, fix permissions on $NVIM_LINK_DIR, and re-run"
+        return 1
+      fi
+      dotfiles_msg "dotfiles install: vi — replaced: $link -> $target"
+      ;;
+    *)
+      dotfiles_msg "dotfiles install: vi — stopped: declined; $link left as is (nothing changed). Move it away or re-run and answer y"
+      return 1
+      ;;
+  esac
 }
 
 # Removes ~/bin/nvim when it was our symlink to the same target (pre-XDG layout).
@@ -427,51 +492,16 @@ dotfiles_nvim_remove_legacy_link() {
   fi
 }
 
-# Linux local/server: prints the install command for the first supported
-# package manager, or nothing when none is found.
-dotfiles_linux_pkg_install_cmd() {
-  local sudo=''
-  if [[ "$(id -u)" -ne 0 ]]; then
-    command -v sudo >/dev/null 2>&1 || return 0
-    sudo='sudo '
-  fi
-  if command -v apt-get >/dev/null 2>&1; then
-    printf '%s\n' "${sudo}apt-get update && ${sudo}apt-get install -y neovim"
-  elif command -v dnf >/dev/null 2>&1; then
-    printf '%s\n' "${sudo}dnf install -y neovim"
-  elif command -v apk >/dev/null 2>&1; then
-    printf '%s\n' "${sudo}apk add neovim"
-  fi
-}
-
-# Makes sure an nvim binary exists. Prints exactly one completion line that
-# says which source was used.
+# Makes sure the pinned official tarball is unpacked and that NVIM_LINK_DIR/nvim
+# and NVIM_LINK_DIR/vi point at it. An nvim elsewhere on PATH (Homebrew, apt,
+# ...) is never used: every machine runs the same pinned binary (PROMPT.md).
 dotfiles_ensure_nvim() {
-  local profile="$1"
-  local os="$2"
-  local existing cmd
+  local os="$1"
+  local other
 
-  if existing="$(command -v nvim)"; then
-    dotfiles_msg "dotfiles install: neovim — already installed: $existing ($("$existing" --version | head -n 1))"
-    return 0
-  fi
-
-  if [[ "$os" == linux && "$profile" != portable ]]; then
-    cmd="$(dotfiles_linux_pkg_install_cmd)"
-    if [[ -n "$cmd" ]]; then
-      dotfiles_msg "dotfiles install: neovim — installing with package manager: $cmd"
-      if ! bash -c "$cmd"; then
-        dotfiles_msg "dotfiles install: neovim — stopped: package manager install failed ($cmd); fix it or install neovim manually, then re-run"
-        return 1
-      fi
-      if ! existing="$(command -v nvim)"; then
-        dotfiles_msg "dotfiles install: neovim — stopped: package installed but nvim is not on PATH ($PATH)"
-        return 1
-      fi
-      dotfiles_msg "dotfiles install: neovim — installed via package manager: $existing ($("$existing" --version | head -n 1))"
-      return 0
-    fi
-    dotfiles_msg 'dotfiles install: neovim — no usable package manager (apt-get/dnf/apk with root or sudo); falling back to the official tarball'
+  other="$(command -v nvim || true)"
+  if [[ -n "$other" && "$other" != "${NVIM_LINK_DIR}/nvim" ]]; then
+    dotfiles_msg "dotfiles install: neovim — ignoring $other on PATH; using the pinned $NVIM_VERSION tarball (${NVIM_LINK_DIR} comes first on PATH via .bashrc)"
   fi
 
   if [[ -x "${NVIM_INSTALL_DIR}/bin/nvim" ]]; then
@@ -481,7 +511,8 @@ dotfiles_ensure_nvim() {
   fi
   dotfiles_nvim_link_binary || return 1
   dotfiles_nvim_remove_legacy_link
-  dotfiles_msg "dotfiles install: neovim — installed via official tarball $NVIM_VERSION: ${NVIM_LINK_DIR}/nvim -> ${NVIM_INSTALL_DIR}/bin/nvim; PATH dir $NVIM_LINK_DIR (new shells pick it up via .bashrc; this shell: export PATH=\"$NVIM_LINK_DIR:\$PATH\")"
+  dotfiles_vi_link || return 1
+  dotfiles_msg "dotfiles install: neovim — installed via official tarball $NVIM_VERSION: ${NVIM_LINK_DIR}/{nvim,vi} -> ${NVIM_INSTALL_DIR}/bin/nvim; PATH dir $NVIM_LINK_DIR (new shells pick it up via .bashrc; this shell: export PATH=\"$NVIM_LINK_DIR:\$PATH\")"
 }
 
 # Ensures plug.vim exists at VIM_PLUG_AUTOLOAD with the pinned checksum.
@@ -548,7 +579,7 @@ dotfiles_plug_install() {
 
   start_ts=$(date +%s)
   dotfiles_msg 'dotfiles install: vim-plug — running nvim --headless "+PlugInstall --sync" +qa'
-  log="$(mktemp "${TMPDIR:-/tmp}/dotfiles-plug-install.XXXXXX.log")" || {
+  log="$(mktemp "${TMPDIR:-/tmp}/dotfiles-plug-install.XXXXXX")" || {
     dotfiles_msg 'dotfiles install: vim-plug — stopped: cannot create a log file'
     return 1
   }
@@ -562,9 +593,10 @@ dotfiles_plug_install() {
     rm -f "$log"
     return 1
   fi
+  rm -f "$log"
   dotfiles_msg "dotfiles install: vim-plug — PlugInstall pass finished ($(( $(date +%s) - start_ts ))s); verifying plugin directories"
 
-  log="$(mktemp "${TMPDIR:-/tmp}/dotfiles-plug-verify.XXXXXX.log")" || {
+  log="$(mktemp "${TMPDIR:-/tmp}/dotfiles-plug-verify.XXXXXX")" || {
     dotfiles_msg 'dotfiles install: vim-plug — stopped: cannot create a verify log file'
     return 1
   }
@@ -632,8 +664,8 @@ main() {
   start_ts=$(date +%s)
   dotfiles_msg 'dotfiles install: step 3/5 ensure Neovim — starting'
   if [[ "$os" == darwin || "$os" == linux ]]; then
-    if ! dotfiles_ensure_nvim "$profile" "$os"; then
-      dotfiles_msg "dotfiles install: stopped at step 3/5 ($(( $(date +%s) - start_ts ))s); did not write $PROFILE_FILE or create links"
+    if ! dotfiles_ensure_nvim "$os"; then
+      dotfiles_msg "dotfiles install: stopped at step 3/5 ($(( $(date +%s) - start_ts ))s); not done: $PROFILE_FILE, dotfile links, vim-plug. Neovim items reported above as created / already correct / downloaded are kept and reused on re-run"
       exit 1
     fi
   else
