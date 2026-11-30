@@ -568,7 +568,7 @@ dotfiles_plug_install() {
 
   start_ts=$(date +%s)
   dotfiles_msg 'dotfiles install: vim-plug — running nvim --headless "+PlugInstall --sync" +qa'
-  log="$(mktemp "${TMPDIR:-/tmp}/dotfiles-plug-install.XXXXXX.log")" || {
+  log="$(mktemp "${TMPDIR:-/tmp}/dotfiles-plug-install.XXXXXX")" || {
     dotfiles_msg 'dotfiles install: vim-plug — stopped: cannot create a log file'
     return 1
   }
@@ -582,9 +582,10 @@ dotfiles_plug_install() {
     rm -f "$log"
     return 1
   fi
+  rm -f "$log"
   dotfiles_msg "dotfiles install: vim-plug — PlugInstall pass finished ($(( $(date +%s) - start_ts ))s); verifying plugin directories"
 
-  log="$(mktemp "${TMPDIR:-/tmp}/dotfiles-plug-verify.XXXXXX.log")" || {
+  log="$(mktemp "${TMPDIR:-/tmp}/dotfiles-plug-verify.XXXXXX")" || {
     dotfiles_msg 'dotfiles install: vim-plug — stopped: cannot create a verify log file'
     return 1
   }
