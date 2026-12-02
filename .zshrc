@@ -9,10 +9,31 @@ setopt append_history hist_ignore_dups hist_ignore_space
 # zsh switches to vi mode when EDITOR/VISUAL contains "vi"; keep emacs keys.
 bindkey -e
 
+# One color definition for GNU ls, gls and completion lists. or / mi make
+# broken symlinks and their missing targets bold red.
+export LS_COLORS='di=01;34:ln=01;36:or=01;31:mi=01;31:ex=01;32:so=01;35:pi=33:bd=01;33:cd=01;33'
+# BSD ls: the same colors where it has a slot. It has none for broken links (#13).
+export LSCOLORS='ExGxFxdxCxDxDxabagacad'
+
+if [[ $OSTYPE == darwin* ]]; then
+  if (( $+commands[gls] )); then
+    alias ls='gls --color=auto'
+  else
+    alias ls='ls -G'
+  fi
+else
+  alias ls='ls --color=auto'
+fi
+alias ll='ls -alF'
+alias la='ls -A'
+alias lh='ls -lFh'
+alias grep='grep --color=auto'
+
 # -i: skip completion directories owned by another user (Homebrew installed by
 # an admin) instead of asking on every shell start.
 autoload -Uz compinit
 compinit -i
+zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
 
 # Prompt: user@host:dir (branch)%  — the % turns red after a failing command.
 # PROMPT is rebuilt in precmd rather than using prompt_subst, so `$(...)` in a
