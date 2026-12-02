@@ -27,6 +27,7 @@ OS は自動で判定されるので、対話で選ぶのはプロファイル�
 
 ## マシン固有の上書き
 
+- zsh: `~/.zshrc-local` を作ると、`.zshrc` の最後に読み込まれます。
 - Windows: `powershell/profile.local.ps1` を作ると、共通の `powershell/profile.ps1` から読み込まれます（git では追跡しません）。
 
 ## Vim しか無いとき

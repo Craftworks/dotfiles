@@ -14,8 +14,8 @@ Craftworks の個人用 dotfiles です。自分の Mac / Windows / Linux サー
 
 | プロファイル | Linux | macOS | Windows |
 |--------------|-------|-------|---------|
-| `portable` | 最小限の shell 設定、Neovim（プラグインなし） | 同左 | PowerShell profile、Neovim（プラグインなし） |
-| `local` | shell 設定、screen、Neovim + プラグイン、Cursor 設定 | shell 設定（brew / muse / Claude 関連を含む）、screen、Neovim + プラグイン、Neovide（任意）、Cursor 設定 | PowerShell profile、git、Neovim + プラグイン、Cursor 設定 |
+| `portable` | 最小限の shell 設定（bash / zsh）、Neovim（プラグインなし） | 同左 | PowerShell profile、Neovim（プラグインなし） |
+| `local` | shell 設定（bash / zsh）、screen、Neovim + プラグイン、Cursor 設定 | shell 設定（bash / zsh。brew / muse / Claude 関連を含む）、screen、Neovim + プラグイン、Neovide（任意）、Cursor 設定 | PowerShell profile、git、Neovim + プラグイン、Cursor 設定 |
 | `server` | screen、最小限の bash、Neovim + プラグイン | 選べません | 選べません |
 
 選んだプロファイルは `~/.dotfiles-profile` に保存され、Neovim の設定もこれを読みます。
@@ -23,9 +23,10 @@ Craftworks の個人用 dotfiles です。自分の Mac / Windows / Linux サー
 ## シェル
 
 - **macOS / Linux**: bash。`.bashrc` と `.bash_aliases` が、OS に応じて `-darwin` / `-linux` の付いたファイルを読み込みます。
+- **macOS / Linux の zsh**（`portable` / `local`）: `.zshenv`、`.zprofile`、`.zshrc` が入ります。
 - **Windows**: PowerShell。インストーラが `powershell/profile.ps1` を読み込む 1 行を PowerShell の profile に追記します。実行ポリシーで読めない場合は、ポリシーを変えずに解除コマンドを表示します。
 
-マシン固有の設定は、git で追跡しない `*-local` や `powershell/profile.local.ps1` に書きます。
+マシン固有の設定は、git で追跡しない `*-local`（zsh は `~/.zshrc-local`）や `powershell/profile.local.ps1` に書きます。
 
 ## エディタ
 
