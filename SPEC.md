@@ -26,7 +26,7 @@ Craftworks の個人用 dotfiles です。自分の Mac / Windows / Linux サー
 - **macOS / Linux の zsh**（`portable` / `local`）: `.zshenv`、`.zprofile`、`.zshrc` が入ります。`ll` / `la` / `lh` などのエイリアス、ディレクトリ名と git のブランチを色分けしたプロンプト、リンク切れを赤で示す ls の色（macOS では `gls` があるときだけ）、補完、履歴を設定します。
 - **Windows**: PowerShell。インストーラが `powershell/profile.ps1` を読み込む 1 行を PowerShell の profile に追記します。実行ポリシーで読めない場合は、ポリシーを変えずに解除コマンドを表示します。
 
-マシン固有の設定は、git で追跡しない `*-local`（zsh は `~/.zshrc-local`）や `powershell/profile.local.ps1` に書きます。
+マシン固有の設定は、git で追跡しない `*-local`（zsh は `~/.zshenv-local` と `~/.zshrc-local`）や `powershell/profile.local.ps1` に書きます。
 
 ## エディタ
 

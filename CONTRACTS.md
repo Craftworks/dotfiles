@@ -42,6 +42,7 @@
 - `.zshenv` / `.zprofile` / `.zshrc` は macOS / Linux の `portable` / `local` でリンクする。`server` には入れない。ログインシェルは変えない。
 - bash のファイルは読まない。OS の違いは `.zshrc` の中で `$OSTYPE` で分ける。
 - **`.zshenv`**: PATH だけを設定する。何も出力せず、外部コマンドを実行しない（`zsh -c` を遅くしないため）。brew はファイルの存在で探し、その `bin` / `sbin` を足す。
+- **`.zshenv` の上書き**: 最後に `~/.zshenv-local` があれば読む。中身にも `.zshenv` の制約が適用され、ログインシェルでは 2 回読まれる。ここで PATH の先頭に足すと、下の順番の保証から外れる。
 - **`.zprofile`**: `brew shellenv` を実行してから `.zshenv` を読み直す。
 - どの種類のシェルでも、PATH の先頭は `~/.local/bin`、次が brew。macOS の `path_helper` が並べ替えた後もこの順になる。
 - **`.zshrc`**: 環境変数のうち PATH は設定しない。最後に `~/.zshrc-local` があれば読む。
