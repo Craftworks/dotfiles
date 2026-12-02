@@ -18,3 +18,10 @@ unset _dotfiles_brew_prefix
 if [[ -d $HOME/.local/bin ]]; then
   path=($HOME/.local/bin $path)
 fi
+
+# Machine-specific overrides (not in the repo). Every zsh reads it, and login
+# shells read it twice (via .zprofile), so it must follow the contract above and
+# be safe to repeat.
+if [[ -r ${ZDOTDIR:-$HOME}/.zshenv-local ]]; then
+  source "${ZDOTDIR:-$HOME}/.zshenv-local"
+fi
