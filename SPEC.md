@@ -33,9 +33,9 @@ Neovim の設定は `nvim/init.vim` の 1 ファイルで、インストーラ�
 
 インストーラは Neovim の公式バイナリ（Windows は zip、macOS は Intel / Apple Silicon 別の tar.gz、Linux は x86_64 / arm64 の tar.gz）を取ってきます。macOS / Linux ではどのプロファイルでも、Homebrew やパッケージマネージャで入れた Neovim が既にあってもこちらを使います。Windows では Neovim が無いときだけ取ってきます。ダウンロードするもののバージョンとチェックサムは `install-pins.env` で固定しています。
 
-macOS / Linux では `vi` でもこの Neovim が起動します。
+どの OS でも `vi` でこの Neovim が起動します。Windows は未実装です（[#7](https://github.com/Craftworks/dotfiles/issues/7)）。
 
-GUI の Neovide は、macOS / Windows の `local` でインストール時に希望した場合だけ入ります。
+GUI の Neovide は、macOS / Windows の `local` でインストール時に希望した場合だけ入ります。インストーラはまだ希望を尋ねません（[#6](https://github.com/Craftworks/dotfiles/issues/6)）。
 
 ## GNU screen
 
@@ -43,4 +43,4 @@ macOS の `local` と Linux の `server` では `.screenrc` を入れます。
 
 ## Cursor
 
-`local` で Cursor の設定とキーバインドを入れる予定ですが、まだ用意していません。rules と skills は別のリポジトリで管理しています。
+`local` で Cursor の設定とキーバインドを入れる予定ですが、まだ用意していません（[#5](https://github.com/Craftworks/dotfiles/issues/5)）。rules と skills は別のリポジトリで管理しています。

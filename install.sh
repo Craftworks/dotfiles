@@ -289,7 +289,7 @@ dotfiles_apply_symlinks() {
 # Prints the official tarball name for this machine, or fails with a reason.
 # macOS: uname -m reports x86_64 inside a Rosetta-translated shell on Apple
 # Silicon; sysctl.proc_translated=1 reveals that, and we pick arm64 so the
-# binary matches the machine, not the translated shell (PROMPT.md).
+# binary matches the machine, not the translated shell (CONTRACTS.md).
 dotfiles_nvim_asset() {
   local os="$1"
   local machine
@@ -494,7 +494,7 @@ dotfiles_nvim_remove_legacy_link() {
 
 # Makes sure the pinned official tarball is unpacked and that NVIM_LINK_DIR/nvim
 # and NVIM_LINK_DIR/vi point at it. An nvim elsewhere on PATH (Homebrew, apt,
-# ...) is never used: every machine runs the same pinned binary (PROMPT.md).
+# ...) is never used: every machine runs the same pinned binary (CONTRACTS.md).
 dotfiles_ensure_nvim() {
   local os="$1"
   local other
