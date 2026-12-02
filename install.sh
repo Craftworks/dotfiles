@@ -146,8 +146,10 @@ dotfiles_plan_links() {
 
   case "$profile" in
     portable)
+      repos+=(.zshenv .zprofile .zshrc)
       ;;
     local)
+      repos+=(.zshenv .zprofile .zshrc)
       repos+=(.screenrc .gitconfig .git-prompt.sh .git-completion.bash)
       ;;
     server)

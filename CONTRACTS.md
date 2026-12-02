@@ -37,6 +37,15 @@
 3. `g:plugs` の各ディレクトリの存在を確認する（Neovim は clone 失敗でも 0 を返し得る）。
 4. どこかで失敗したら非ゼロで終了し、再実行できることを表示する。
 
+### zsh
+
+- `.zshenv` / `.zprofile` / `.zshrc` は macOS / Linux の `portable` / `local` でリンクする。`server` には入れない。ログインシェルは変えない。
+- bash のファイルは読まない。OS の違いは `.zshrc` の中で `$OSTYPE` で分ける。
+- **`.zshenv`**: PATH だけを設定する。何も出力せず、外部コマンドを実行しない（`zsh -c` を遅くしないため）。brew はファイルの存在で探し、その `bin` / `sbin` を足す。
+- **`.zprofile`**: `brew shellenv` を実行してから `.zshenv` を読み直す。
+- どの種類のシェルでも、PATH の先頭は `~/.local/bin`、次が brew。macOS の `path_helper` が並べ替えた後もこの順になる。
+- **`.zshrc`**: 環境変数のうち PATH は設定しない。最後に `~/.zshrc-local` があれば読む。
+
 ### PowerShell
 
 - `$PROFILE.CurrentUserAllHosts` に `powershell/profile.ps1` を dot-source する 1 行を追記する。
