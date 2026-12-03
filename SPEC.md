@@ -20,6 +20,19 @@ Craftworks の個人用 dotfiles です。自分の Mac / Windows / Linux サー
 
 選んだプロファイルは `~/.dotfiles-profile` に保存され、Neovim の設定もこれを読みます。
 
+## 一部だけ入れる
+
+macOS / Linux では、セッティング（1 つの道具の設定一式）を名前で指定して、それだけを入れられます。保存済みのプロファイルを使うので、何も尋ねません。プロファイルがまだ保存されていないマシンでは、先に引数なしで実行します（その場で尋ねるのは未実装です。[#30](https://github.com/Craftworks/dotfiles/issues/30)）。Windows は未実装です（[#27](https://github.com/Craftworks/dotfiles/issues/27)）。
+
+| セッティング | 中身 | プロファイル |
+|--------------|------|--------------|
+| `bash` | bash の起動ファイルとエイリアス（OS 別を含む）。`local` では git のプロンプトと補完も | すべて |
+| `zsh` | `.zshenv` / `.zprofile` / `.zshrc` | `portable`、`local` |
+| `nvim` | Neovim、`nvim` / `vi` コマンド、`init.vim`。`portable` 以外ではプラグインも | すべて |
+| `screen` | `.screenrc` | `local`、`server` |
+| `git` | `.gitconfig` | `local` |
+| `cursor` | Cursor の設定とキーバインド（[まだ用意していません](https://github.com/Craftworks/dotfiles/issues/5)） | `local` |
+
 ## シェル
 
 - **macOS / Linux**: bash。`.bashrc` と `.bash_aliases` が、OS に応じて `-darwin` / `-linux` の付いたファイルを読み込みます。
