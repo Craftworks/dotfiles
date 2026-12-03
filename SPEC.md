@@ -30,7 +30,7 @@ Craftworks の個人用 dotfiles です。自分の Mac / Windows / Linux サー
 
 ## エディタ
 
-Neovim の設定は `nvim/init.vim` の 1 ファイルで、インストーラが `~/.config/nvim/init.vim`（Windows は `%LOCALAPPDATA%\nvim`）にリンクします。プラグインは `portable` 以外で vim-plug により入ります。Neovim はマウスを使いません。ドラッグでの選択とコピーは、ターミナルの操作のままです。
+Neovim の設定は `nvim/init.vim` の 1 ファイルで、インストーラが `~/.config/nvim/init.vim`（Windows は `%LOCALAPPDATA%\nvim`）にリンクします。プラグインは `portable` 以外で vim-plug により入ります。プラグインが入っていれば、保存時に lint します（その linter がマシンにある場合）。Neovim はマウスを使いません。ドラッグでの選択とコピーは、ターミナルの操作のままです。
 
 インストーラは Neovim の公式バイナリ（Windows は zip、macOS は Intel / Apple Silicon 別の tar.gz、Linux は x86_64 / arm64 の tar.gz）を取ってきます。macOS / Linux ではどのプロファイルでも、Homebrew やパッケージマネージャで入れた Neovim が既にあってもこちらを使います。Windows では Neovim が無いときだけ取ってきます。ダウンロードするもののバージョンとチェックサムは `install-pins.env` で固定しています。
 
