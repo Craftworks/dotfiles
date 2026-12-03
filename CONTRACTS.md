@@ -10,6 +10,13 @@
 - `.gitignore` はこのリポ専用で、`~/.gitignore` にリンクしない。
 - マシン固有の上書きは gitignore 済みの `*-local` と `powershell/profile.local.ps1`。
 
+### テスト
+
+- 全テストはリポ直下の `bats tests` で走る。bats-core は開発時だけの依存で、インストーラの実行には要らない。
+- `install.sh` は別プロセスで一時の `HOME` を相手に実行し、終了ステータス、メッセージ、できたリンクとプロファイルファイルで確かめる。内部の関数は呼ばない。
+- ネットワーク、開発者の `HOME`、XDG ディレクトリ、`PATH` を持ち込まない。
+- vim-plug と PlugInstall（`local` / `server`）はダウンロードが要るので手で確かめる。
+
 ### プロファイルファイル
 
 - `~/.dotfiles-profile` に `portable` / `local` / `server` のいずれか 1 行だけを書く。OS は書かない。
