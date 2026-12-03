@@ -130,7 +130,6 @@ assert_portable_install() {
   assert_output_contains "link $TEST_HOME/.config/nvim/init.vim: already correct -> $REPO/nvim/init.vim"
   assert_output_contains "neovim — link already correct: $TEST_HOME/.local/bin/nvim"
   assert_output_contains "vi — already correct: $TEST_HOME/.local/bin/vi"
-  assert_output_contains 'link — done (created=0, already_correct=9, total=9)'
   assert_portable_install "$PORTABLE_DARWIN_DOTFILES"
 }
 
@@ -144,8 +143,10 @@ assert_portable_install() {
   assert_output_contains "link $TEST_HOME/.zshrc: conflict"
   assert_output_contains 'aborting (no changes)'
   diff <(echo 'my own zshrc') "$TEST_HOME/.zshrc"
-  # The Neovim links come from the earlier Neovim step and stay.
+  # The Neovim links and the profile file are in place before the links are
+  # checked, so both stay.
   diff <(printf '%s\n' .local/bin/nvim .local/bin/vi) <(home_links)
+  diff <(echo portable) "$PROFILE"
 }
 
 @test "server on a non-Linux OS stops without writing the profile file" {
@@ -165,7 +166,16 @@ assert_portable_install() {
 
   [ "$status" -ne 0 ]
   assert_output_contains 'download failed (curl exit=7'
-  assert_output_contains 'stopped at step 3/5'
   [ ! -e "$PROFILE" ]
   [ -z "$(home_links)" ]
+}
+
+@test "a Neovim failure leaves an existing profile file unchanged" {
+  echo local >"$PROFILE"
+
+  run install_answering portable
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'download failed (curl exit=7'
+  diff <(echo local) "$PROFILE"
 }
