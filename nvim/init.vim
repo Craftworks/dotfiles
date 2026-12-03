@@ -66,6 +66,8 @@ set nobackup
 set directory-=.
 set backspace=indent,eol,start
 set listchars=tab:>-
+" Leave the mouse to the terminal so drag-select and Cmd+C work.
+set mouse=
 
 
 set laststatus=2
@@ -113,11 +115,10 @@ autocmd FileType xslate inoremap <buffer> << </<C-p>>
 " Shell-out maps assume the tools exist and a Unix shell; keep them off
 " borrowed (portable) machines.
 if g:dotfiles_profile !=# 'portable' && has('unix')
-  autocmd FileType dockerfile nnoremap <buffer> <Up> :<C-u>!hadolint %<Return>
-  autocmd FileType perl nnoremap <buffer> <Up> :<C-u>!perl -I./lib -I./t/lib -I./extlib/lib/perl5 -I./extlib/lib/perl5/x86_64-linux-gnu-thread-multi -wc %<Return>
-  autocmd FileType perl nnoremap <buffer> <Down> :<C-u>!perl -I./lib -I./t/lib -I./extlib/lib/perl5 -I./extlib/lib/perl5/x86_64-linux-gnu-thread-multi %<Return>
-  autocmd FileType perl nnoremap <buffer> <Left> :<C-u>!prove -v -I./lib -I./t/lib -I./extlib/lib/perl5 -I./extlib/lib/perl5/x86_64-linux-gnu-thread-multi %<Return>
-  autocmd FileType cloudformation.yaml nnoremap <buffer> <Up> :<C-u>!cfn-lint %<Return>
+  " Never run commands from plain arrows: with mouse= the terminal may send
+  " them on scroll. prove is for test files (*.t) only.
+  autocmd FileType perl if expand('%:e') ==# 't' | exe 'nnoremap <buffer> <S-Left> :<C-u>!prove -v -I./lib -I./t/lib -I./extlib/lib/perl5 %<Return>' | endif
+  autocmd FileType perl nnoremap <buffer> <S-Right> :<C-u>!perl -I./lib -I./t/lib -I./extlib/lib/perl5 %<Return>
 endif
 
 augroup set-tab-highlight
@@ -145,6 +146,34 @@ augroup END  " }}}
 
 
 if s:plugins_ready
+  " ALE lints on save only and skips linters that are not installed.
+  " Never lint on open: `perl -c` runs the file's BEGIN and use blocks.
+  let g:ale_lint_on_enter = 0
+  let g:ale_lint_on_filetype_changed = 0
+  let g:ale_lint_on_insert_leave = 0
+  let g:ale_lint_on_text_changed = 'never'
+  if has('unix')
+    " ALE leaves its perl linter off unless it is listed.
+    let g:ale_linters = {'perl': ['perl', 'perlcritic']}
+    let g:ale_perl_perl_options = '-c -Mwarnings -I./lib -I./t/lib -I./extlib/lib/perl5'
+  endif
+
+  " ALE runs cfn-lint on yaml.cloudformation. Detect templates by top-level
+  " key, as the CloudFormation Language Server does (case-sensitive).
+  " BufWritePre covers new files before ALE lints them.
+  function! s:detect_cloudformation() abort
+    if &filetype !=# 'yaml.cloudformation'
+          \ && match(getline(1, '$'), '\C^\(AWSTemplateFormatVersion\|Resources\|Transform\)\s*:') >= 0
+      set filetype=yaml.cloudformation
+    endif
+  endfunction
+  augroup dotfiles-cloudformation
+    autocmd!
+    if executable('cfn-lint')
+      autocmd BufRead,BufWritePre *.yaml,*.yml,*.template,*.cfn nested call s:detect_cloudformation()
+    endif
+  augroup END
+
   autocmd FileType perl nnoremap <buffer> K :Perldoc<Return>
 
   " neosnippet

@@ -56,3 +56,6 @@
 
 - `portable` ではプラグインを読まない。`vim -N -u` でも読める（Vim 8.0.1630 以降）。別の vimrc は作らない。
 - 外部コマンドを呼ぶ `!` マップは `g:dotfiles_profile` や `has('unix')` でガードする。
+- コマンドを実行するマップに素の矢印キーを使わない。`mouse=` では、ターミナルがスクロールを矢印キーとして送ることがある。
+- lint は ALE に任せ、保存時だけ走らせる。`perl -c` はファイル内のコードを実行するので、開いただけでは走らせない。
+- CloudFormation テンプレートはファイル名でなく中身で判定する。YAML の最上位に `AWSTemplateFormatVersion` / `Resources` / `Transform` のいずれかがあるもの（JSON は対象外）。`cfn-lint` が無いマシンでは判定しない。
