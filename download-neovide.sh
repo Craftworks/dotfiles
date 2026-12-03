@@ -57,24 +57,25 @@ dotfiles_load_neovide_pins() {
 
 # Prints asset name then expected sha256 (one per line).
 dotfiles_neovide_mac_asset() {
-  local machine="$1"
+  local machine="$1" asset key
   if [[ "$machine" == x86_64 ]] && [[ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" == 1 ]]; then
     machine=arm64
   fi
   case "$machine" in
     arm64)
-      printf '%s\n' 'Neovide-aarch64-apple-darwin.dmg'
-      printf '%s\n' "$PIN_NEOVIDE_SHA256_macos_arm64"
+      asset='Neovide-aarch64-apple-darwin.dmg'
+      key=PIN_NEOVIDE_SHA256_macos_arm64
       ;;
     x86_64)
-      printf '%s\n' 'Neovide-x86_64-apple-darwin.dmg'
-      printf '%s\n' "$PIN_NEOVIDE_SHA256_macos_x86_64"
+      asset='Neovide-x86_64-apple-darwin.dmg'
+      key=PIN_NEOVIDE_SHA256_macos_x86_64
       ;;
     *)
       dotfiles_msg "dotfiles neovide: stopped — unsupported macOS architecture (uname -m=$machine)"
       return 1
       ;;
   esac
+  printf '%s\n' "$asset" "${!key}"
 }
 
 dotfiles_download() {
