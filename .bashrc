@@ -42,6 +42,6 @@ fi
 
 PS1='\[\033[0m\]\u@\h\[\033[00m\]:\[\033[32m\]\W\[\033[00m\]\[\033[36m\]$(__git_ps1)\[\033[00m\]\$ '
 
-if [ "$TERM" = "xterm-256color" ]; then
+if [ "$TERM" = "xterm-256color" ] && [[ $- == *i* ]]; then
     echo -ne "\033]0;$(whoami)@$(hostname)\007"
 fi
