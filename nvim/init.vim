@@ -66,6 +66,8 @@ set nobackup
 set directory-=.
 set backspace=indent,eol,start
 set listchars=tab:>-
+" Leave the mouse to the terminal so drag-select and Cmd+C work.
+set mouse=
 
 
 set laststatus=2
@@ -113,11 +115,10 @@ autocmd FileType xslate inoremap <buffer> << </<C-p>>
 " Shell-out maps assume the tools exist and a Unix shell; keep them off
 " borrowed (portable) machines.
 if g:dotfiles_profile !=# 'portable' && has('unix')
-  autocmd FileType dockerfile nnoremap <buffer> <Up> :<C-u>!hadolint %<Return>
-  autocmd FileType perl nnoremap <buffer> <Up> :<C-u>!perl -I./lib -I./t/lib -I./extlib/lib/perl5 -I./extlib/lib/perl5/x86_64-linux-gnu-thread-multi -wc %<Return>
-  autocmd FileType perl nnoremap <buffer> <Down> :<C-u>!perl -I./lib -I./t/lib -I./extlib/lib/perl5 -I./extlib/lib/perl5/x86_64-linux-gnu-thread-multi %<Return>
-  autocmd FileType perl nnoremap <buffer> <Left> :<C-u>!prove -v -I./lib -I./t/lib -I./extlib/lib/perl5 -I./extlib/lib/perl5/x86_64-linux-gnu-thread-multi %<Return>
-  autocmd FileType cloudformation.yaml nnoremap <buffer> <Up> :<C-u>!cfn-lint %<Return>
+  " Never run commands from plain arrows: with mouse= the terminal may send
+  " them on scroll. prove is for test files (*.t) only.
+  autocmd FileType perl if expand('%:e') ==# 't' | exe 'nnoremap <buffer> <S-Left> :<C-u>!prove -v -I./lib -I./t/lib -I./extlib/lib/perl5 %<Return>' | endif
+  autocmd FileType perl nnoremap <buffer> <S-Right> :<C-u>!perl -I./lib -I./t/lib -I./extlib/lib/perl5 %<Return>
 endif
 
 augroup set-tab-highlight
