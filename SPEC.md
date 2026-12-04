@@ -22,7 +22,7 @@ Craftworks の個人用 dotfiles です。自分の Mac / Windows / Linux サー
 
 ## 一部だけ入れる
 
-macOS / Linux では、セッティング（1 つの道具の設定一式）を名前で指定して、それだけを入れられます。保存済みのプロファイルを使うので、何も尋ねません。プロファイルがまだ保存されていないマシンでは、先に引数なしで実行します（その場で尋ねるのは未実装です。[#30](https://github.com/Craftworks/dotfiles/issues/30)）。Windows は未実装です（[#27](https://github.com/Craftworks/dotfiles/issues/27)）。
+macOS / Linux では、セッティング（1 つの道具の設定一式）を名前で指定して、それだけを入れられます。保存済みのプロファイルを使うので、プロファイルは尋ねません（`nvim` では、既存の `vi` を置き換えるかを尋ねることがあります）。プロファイルがまだ保存されていないマシンでは、先に引数なしで実行します（その場で尋ねるのは未実装です。[#30](https://github.com/Craftworks/dotfiles/issues/30)）。Windows は未実装です（[#27](https://github.com/Craftworks/dotfiles/issues/27)）。
 
 | セッティング | 中身 | プロファイル |
 |--------------|------|--------------|

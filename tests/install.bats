@@ -163,6 +163,7 @@ assert_portable_install() {
 
   [ "$status" -ne 0 ]
   assert_output_contains 'profile server is only allowed on linux (detected OS=darwin)'
+  assert_output_contains 're-run ./install.sh with no arguments and choose portable or local'
   [ ! -e "$PROFILE" ]
   [ -z "$(home_links)" ]
 }
@@ -270,6 +271,15 @@ assert_portable_install() {
   done
 }
 
+@test "--help says cursor is skipped while its files are not in the repo" {
+  [ ! -e "$REPO/cursor" ] || skip "cursor files are in the repo"
+
+  run install_named --help
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'Cursor settings and keybindings (not in the repo yet, so skipped)'
+}
+
 @test "an unknown name stops the run even when other names are valid" {
   echo portable >"$PROFILE"
 
@@ -316,10 +326,14 @@ assert_portable_install() {
 @test "a saved server profile on a non-Linux OS stops the run" {
   echo server >"$PROFILE"
 
-  run install_named screen
+  run install_named screen nvim
 
   [ "$status" -ne 0 ]
+  assert_output_contains "cannot install 'screen nvim'"
   assert_output_contains 'profile server is only allowed on linux (detected OS=darwin)'
+  assert_output_contains 'run ./install.sh with no arguments and choose portable or local'
+  assert_output_contains 'Nothing was changed'
+  diff <(echo server) "$PROFILE"
   [ -z "$(home_links)" ]
 }
 

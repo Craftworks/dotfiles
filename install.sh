@@ -101,7 +101,15 @@ dotfiles_setting_summary() {
     screen) printf '%s\n' '.screenrc' ;;
     git) printf '%s\n' '.gitconfig' ;;
     nvim) printf '%s\n' 'pinned Neovim, nvim and vi links, init.vim (local, server: plugins)' ;;
-    cursor) printf '%s\n' 'Cursor settings and keybindings' ;;
+    cursor)
+      # The OS only picks the destination, so any Unix one tells whether
+      # there is anything to link.
+      if [[ -n "$(dotfiles_plan_cursor_links darwin 2>/dev/null)" ]]; then
+        printf '%s\n' 'Cursor settings and keybindings'
+      else
+        printf '%s\n' 'Cursor settings and keybindings (not in the repo yet, so skipped)'
+      fi
+      ;;
   esac
 }
 
@@ -121,8 +129,8 @@ dotfiles_usage() {
     '       ./install.sh -h | --help' \
     '' \
     'With no SETTING, asks for the profile and installs every setting in it.' \
-    "With SETTINGs, installs only those, using the profile saved in $PROFILE_FILE" \
-    'without asking or rewriting it.' \
+    "With SETTINGs, installs only those, using the profile saved in $PROFILE_FILE." \
+    'The profile is not asked for, and that file is not rewritten.' \
     '' \
     'Settings [profiles that include them]:'
   for setting in $ALL_SETTINGS; do
@@ -783,7 +791,11 @@ main() {
   fi
 
   if [[ "$profile" == server && "$os" != linux ]]; then
-    dotfiles_msg "dotfiles install: stopped — profile server is only allowed on linux (detected OS=$os); did not write $PROFILE_FILE"
+    if [[ "$named" -eq 1 ]]; then
+      dotfiles_msg "dotfiles install: stopped — cannot install '$*': profile server is only allowed on linux (detected OS=$os), and $PROFILE_FILE says server; run ./install.sh with no arguments and choose portable or local. Nothing was changed"
+    else
+      dotfiles_msg "dotfiles install: stopped — profile server is only allowed on linux (detected OS=$os); did not write $PROFILE_FILE; re-run ./install.sh with no arguments and choose portable or local"
+    fi
     exit 1
   fi
 
