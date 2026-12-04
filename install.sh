@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Profile selection, Neovim bootstrap, ~/.dotfiles-profile, home → repo
-# symlinks, and vim-plug / PlugInstall (Unix).
+# symlinks, and vim-plug / PlugInstall (Unix), for all settings or the named
+# ones. Run with --help for the command line.
 set -euo pipefail
 
 PROFILE_FILE="${HOME}/.dotfiles-profile"
+# The caller's PATH, kept because the vim-plug step prepends to PATH.
+CALLER_PATH="$PATH"
 DOTFILES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 dotfiles_msg() {
@@ -82,6 +85,105 @@ dotfiles_detect_os() {
   esac
 }
 
+# Every setting name (GLOSSARY: セッティング), in the order they are installed.
+ALL_SETTINGS='bash zsh screen git nvim cursor'
+
+dotfiles_profile_settings() {
+  case "$1" in
+    portable) printf '%s\n' 'bash zsh nvim' ;;
+    local) printf '%s\n' "$ALL_SETTINGS" ;;
+    server) printf '%s\n' 'bash screen nvim' ;;
+  esac
+}
+
+dotfiles_setting_summary() {
+  case "$1" in
+    bash) printf '%s\n' 'bash startup and alias files (local: also git prompt and completion)' ;;
+    zsh) printf '%s\n' '.zshenv, .zprofile, .zshrc' ;;
+    screen) printf '%s\n' '.screenrc' ;;
+    git) printf '%s\n' '.gitconfig' ;;
+    nvim) printf '%s\n' 'pinned Neovim, nvim and vi links, init.vim (local, server: plugins)' ;;
+    cursor)
+      # The OS only picks the destination, so any Unix one tells whether
+      # there is anything to link.
+      if [[ -n "$(dotfiles_plan_cursor_links darwin 2>/dev/null)" ]]; then
+        printf '%s\n' 'Cursor settings and keybindings'
+      else
+        printf '%s\n' 'Cursor settings and keybindings (not in the repo yet, so skipped)'
+      fi
+      ;;
+  esac
+}
+
+# dotfiles_has_word <space-separated list> <word>
+dotfiles_has_word() {
+  local word
+  for word in $1; do
+    [[ "$word" == "$2" ]] && return 0
+  done
+  return 1
+}
+
+dotfiles_usage() {
+  local setting profile profiles
+  printf '%s\n' \
+    'Usage: ./install.sh [SETTING...]' \
+    '       ./install.sh -h | --help' \
+    '' \
+    'With no SETTING, asks for the profile and installs every setting in it.' \
+    "With SETTINGs, installs only those, using the profile saved in $PROFILE_FILE" \
+    'without asking for it or rewriting that file. If the file does not exist yet,' \
+    'asks for the profile and saves it.' \
+    '' \
+    'Settings [profiles that include them]:'
+  for setting in $ALL_SETTINGS; do
+    profiles=''
+    for profile in portable local server; do
+      if dotfiles_has_word "$(dotfiles_profile_settings "$profile")" "$setting"; then
+        profiles="${profiles:+$profiles, }$profile"
+      fi
+    done
+    printf '  %-7s %s [%s]\n' "$setting" "$(dotfiles_setting_summary "$setting")" "$profiles"
+  done
+}
+
+# Rejects every argument that is not a setting name, before anything changes.
+dotfiles_check_names() {
+  local arg bad=0
+  for arg in "$@"; do
+    if ! dotfiles_has_word "$ALL_SETTINGS" "$arg"; then
+      dotfiles_msg "dotfiles install: stopped — '$arg' is not a setting name; use one of: $ALL_SETTINGS (see ./install.sh --help). Nothing was changed"
+      bad=1
+    fi
+  done
+  return "$bad"
+}
+
+# dotfiles_check_in_profile <profile> <next step on rejection> <name>...
+dotfiles_check_in_profile() {
+  local profile="$1"
+  local next="$2"
+  local arg allowed bad=0
+  shift 2
+  allowed="$(dotfiles_profile_settings "$profile")"
+  for arg in "$@"; do
+    if ! dotfiles_has_word "$allowed" "$arg"; then
+      dotfiles_msg "dotfiles install: stopped — '$arg' is not included in profile $profile (it has: $allowed); $next. Nothing was changed"
+      bad=1
+    fi
+  done
+  return "$bad"
+}
+
+# The profile for a run that names settings when the profile file exists: it is
+# only read, so a bad one stops the run instead of being asked for again.
+dotfiles_saved_profile() {
+  if ! dotfiles_read_profile_file; then
+    dotfiles_msg "dotfiles install: stopped — left $PROFILE_FILE as is; fix it, or run ./install.sh with no arguments to choose the profile again. Nothing was changed"
+    return 1
+  fi
+}
+
 dotfiles_prompt_profile() {
   local choice profile
   while true; do
@@ -91,7 +193,13 @@ dotfiles_prompt_profile() {
     dotfiles_msg '  2) local    — your daily machine'
     dotfiles_msg '  3) server    — Linux server / SSH (Linux only)'
     printf 'Enter 1, 2, or 3 (or portable | local | server): ' >&2
-    read -r choice
+    # Without this, closed stdin would repeat the invalid-choice message forever.
+    # A last line with no newline still counts as input.
+    if ! read -r choice && [[ -z "$choice" ]]; then
+      dotfiles_msg ''
+      dotfiles_msg 'dotfiles install: stopped — no profile was entered (stdin is closed); run interactively, or pipe in portable, local or server. Nothing was changed'
+      return 1
+    fi
     profile="${choice//[[:space:]]/}"
     case "$profile" in
       1 | portable)
@@ -131,49 +239,48 @@ dotfiles_read_profile_file() {
   esac
 }
 
-# Prints lines: home_path<TAB>repo_relative_path
+# dotfiles_plan_links <profile> <os> <settings>
+# Prints lines: setting<TAB>home_path<TAB>repo_relative_path
 dotfiles_plan_links() {
   local profile="$1"
   local os="$2"
-  local -a repos=()
+  local setting files rel
 
-  repos+=(.bashrc .bash_profile .bash_aliases)
-  if [[ "$os" == linux ]]; then
-    repos+=(.bashrc-linux .bash_aliases-linux)
-  elif [[ "$os" == darwin ]]; then
-    repos+=(.bashrc-darwin .bash_aliases-darwin)
-  fi
+  for setting in $3; do
+    case "$setting" in
+      bash)
+        files='.bashrc .bash_profile .bash_aliases'
+        if [[ "$os" == linux ]]; then
+          files="$files .bashrc-linux .bash_aliases-linux"
+        elif [[ "$os" == darwin ]]; then
+          files="$files .bashrc-darwin .bash_aliases-darwin"
+        fi
+        if [[ "$profile" == local ]]; then
+          files="$files .git-prompt.sh .git-completion.bash"
+        fi
+        ;;
+      zsh) files='.zshenv .zprofile .zshrc' ;;
+      screen) files='.screenrc' ;;
+      git) files='.gitconfig' ;;
+      nvim)
+        # Every profile gets the same init; it reads ~/.dotfiles-profile itself.
+        printf '%s\t%s\t%s\n' nvim "${XDG_CONFIG_HOME:-${HOME}/.config}/nvim/init.vim" 'nvim/init.vim'
+        continue
+        ;;
+      cursor)
+        dotfiles_plan_cursor_links "$os"
+        continue
+        ;;
+    esac
 
-  case "$profile" in
-    portable)
-      repos+=(.zshenv .zprofile .zshrc)
-      ;;
-    local)
-      repos+=(.zshenv .zprofile .zshrc)
-      repos+=(.screenrc .gitconfig .git-prompt.sh .git-completion.bash)
-      ;;
-    server)
-      repos+=(.screenrc)
-      ;;
-  esac
-
-  local rel home repo_abs
-  for rel in "${repos[@]}"; do
-    repo_abs="${DOTFILES_ROOT}/${rel}"
-    if [[ ! -e "$repo_abs" ]]; then
-      dotfiles_msg "dotfiles install: plan — skip $rel (not in repo)"
-      continue
-    fi
-    home="${HOME}/${rel}"
-    printf '%s\t%s\n' "$home" "$rel"
+    for rel in $files; do
+      if [[ ! -e "${DOTFILES_ROOT}/${rel}" ]]; then
+        dotfiles_msg "dotfiles install: plan — skip $rel (not in repo)"
+        continue
+      fi
+      printf '%s\t%s\t%s\n' "$setting" "${HOME}/${rel}" "$rel"
+    done
   done
-
-  # Every profile gets the same init; it reads ~/.dotfiles-profile itself.
-  printf '%s\t%s\n' "${XDG_CONFIG_HOME:-${HOME}/.config}/nvim/init.vim" 'nvim/init.vim'
-
-  if [[ "$profile" == local ]]; then
-    dotfiles_plan_cursor_links "$os"
-  fi
 }
 
 dotfiles_plan_cursor_links() {
@@ -202,10 +309,26 @@ dotfiles_plan_cursor_links() {
   esac
 
   if [[ -f "$settings_repo" ]]; then
-    printf '%s\t%s\n' "$settings_home" 'cursor/settings.json'
+    printf '%s\t%s\t%s\n' cursor "$settings_home" 'cursor/settings.json'
   fi
   if [[ -f "$keybind_repo" ]]; then
-    printf '%s\t%s\n' "$keybind_home" 'cursor/keybindings.json'
+    printf '%s\t%s\t%s\n' cursor "$keybind_home" 'cursor/keybindings.json'
+  fi
+}
+
+# dotfiles_report_settings <settings> <plan>
+# A setting with no planned link had none of its files in the repo.
+dotfiles_report_settings() {
+  local setting installed='' skipped=''
+  for setting in $1; do
+    case $'\n'"$2" in
+      *$'\n'"$setting"$'\t'*) installed="${installed:+$installed }$setting" ;;
+      *) skipped="${skipped:+$skipped }$setting" ;;
+    esac
+  done
+  dotfiles_msg "dotfiles install: installed settings: ${installed:-none}"
+  if [[ -n "$skipped" ]]; then
+    dotfiles_msg "dotfiles install: skipped settings (files not in repo): $skipped"
   fi
 }
 
@@ -225,20 +348,20 @@ dotfiles_link_state() {
   return 0
 }
 
+# dotfiles_apply_symlinks <plan from dotfiles_plan_links>
+# Checks every planned target before creating any link.
 dotfiles_apply_symlinks() {
-  local profile="$1"
-  local os="$2"
   local -a planned=()
-  local line home rel repo_abs
+  local line setting home rel repo_abs
   local conflict=0
 
-  while IFS=$'\t' read -r home rel; do
+  while IFS=$'\t' read -r setting home rel; do
     [[ -z "$rel" ]] && continue
     planned+=("${home}"$'\t'"${rel}")
-  done < <(dotfiles_plan_links "$profile" "$os")
+  done <<<"$1"
 
   if [[ "${#planned[@]}" -eq 0 ]]; then
-    dotfiles_msg 'dotfiles install: link — nothing to link for this profile'
+    dotfiles_msg 'dotfiles install: link — nothing to link'
     return 0
   fi
 
@@ -286,6 +409,45 @@ dotfiles_apply_symlinks() {
   done
 
   dotfiles_msg "dotfiles install: link — done (created=$created, already_correct=$unchanged, total=${#planned[@]})"
+}
+
+# After installing nvim: if the caller's PATH does not start the pinned binary
+# with both nvim and vi, says what to do. Only a linked bash / zsh setting puts
+# NVIM_LINK_DIR on PATH, and only the login shell's own setting counts.
+dotfiles_report_path() {
+  local profile="$1"
+  local target="${NVIM_INSTALL_DIR}/bin/nvim"
+  local login="${SHELL:-}"
+  local name found setting rc offered='' advice='' linked=0 reached=1
+
+  for name in nvim vi; do
+    found="$(PATH="$CALLER_PATH" command -v "$name" || true)"
+    [[ -n "$found" && "$found" -ef "$target" ]] || reached=0
+  done
+  [[ "$reached" -eq 0 ]] || return 0
+
+  login="${login##*/}"
+  for setting in bash zsh; do
+    dotfiles_has_word "$(dotfiles_profile_settings "$profile")" "$setting" || continue
+    offered="${offered:+$offered }$setting"
+    case "$login" in
+      bash | zsh) [[ "$login" == "$setting" ]] || continue ;;
+    esac
+    # The file of each setting that adds NVIM_LINK_DIR to PATH.
+    rc='.bashrc'
+    [[ "$setting" == bash ]] || rc='.zshenv'
+    [[ "$(dotfiles_link_state "${HOME}/${rc}" "${DOTFILES_ROOT}/${rc}")" != ok ]] || linked=1
+  done
+
+  if [[ "$linked" -eq 1 ]]; then
+    advice='open a new shell to start the pinned Neovim with nvim and vi'
+  else
+    for setting in $offered; do
+      advice="${advice:+$advice or }./install.sh $setting"
+    done
+    advice="nvim and vi do not start the pinned Neovim yet; run $advice (login shell: ${login:-unknown}), then open a new shell"
+  fi
+  dotfiles_msg "dotfiles install: PATH — $advice (for this shell only: export PATH=\"$NVIM_LINK_DIR:\$PATH\")"
 }
 
 # Prints the official tarball name for this machine, or fails with a reason.
@@ -514,7 +676,7 @@ dotfiles_ensure_nvim() {
   dotfiles_nvim_link_binary || return 1
   dotfiles_nvim_remove_legacy_link
   dotfiles_vi_link || return 1
-  dotfiles_msg "dotfiles install: neovim — installed via official tarball $NVIM_VERSION: ${NVIM_LINK_DIR}/{nvim,vi} -> ${NVIM_INSTALL_DIR}/bin/nvim; PATH dir $NVIM_LINK_DIR (new shells pick it up via .bashrc; this shell: export PATH=\"$NVIM_LINK_DIR:\$PATH\")"
+  dotfiles_msg "dotfiles install: neovim — installed via official tarball $NVIM_VERSION: ${NVIM_LINK_DIR}/{nvim,vi} -> ${NVIM_INSTALL_DIR}/bin/nvim"
 }
 
 # Ensures plug.vim exists at VIM_PLUG_AUTOLOAD with the pinned checksum.
@@ -639,7 +801,23 @@ dotfiles_ensure_vim_plugins() {
 }
 
 main() {
-  local os profile start_ts
+  local os profile start_ts arg settings setting plan=''
+  local named=0 ask=1 not_done next
+
+  for arg in "$@"; do
+    case "$arg" in
+      -h | --help)
+        dotfiles_usage
+        exit 0
+        ;;
+    esac
+  done
+  if [[ "$#" -gt 0 ]]; then
+    named=1
+    dotfiles_check_names "$@" || exit 1
+    # A saved profile is used as is; without one, this run asks and saves it.
+    [[ ! -e "$PROFILE_FILE" ]] || ask=0
+  fi
 
   start_ts=$(date +%s)
   dotfiles_msg 'dotfiles install: step 1/5 detect OS — starting'
@@ -652,12 +830,42 @@ main() {
 
   start_ts=$(date +%s)
   dotfiles_msg 'dotfiles install: step 2/5 select profile — starting'
-  profile="$(dotfiles_prompt_profile)"
-  dotfiles_msg "dotfiles install: selected profile=$profile"
+  if [[ "$ask" -eq 1 ]]; then
+    profile="$(dotfiles_prompt_profile)" || exit 1
+    dotfiles_msg "dotfiles install: selected profile=$profile"
+  else
+    profile="$(dotfiles_saved_profile)" || exit 1
+    dotfiles_msg "dotfiles install: using saved profile=$profile from $PROFILE_FILE"
+  fi
 
   if [[ "$profile" == server && "$os" != linux ]]; then
-    dotfiles_msg "dotfiles install: stopped — profile server is only allowed on linux (detected OS=$os); did not write $PROFILE_FILE"
+    if [[ "$ask" -eq 0 ]]; then
+      dotfiles_msg "dotfiles install: stopped — cannot install '$*': profile server is only allowed on linux (detected OS=$os), and $PROFILE_FILE says server; run ./install.sh with no arguments and choose portable or local. Nothing was changed"
+    elif [[ "$named" -eq 1 ]]; then
+      dotfiles_msg "dotfiles install: stopped — cannot install '$*': profile server is only allowed on linux (detected OS=$os); did not write $PROFILE_FILE; re-run and choose portable or local. Nothing was changed"
+    else
+      dotfiles_msg "dotfiles install: stopped — profile server is only allowed on linux (detected OS=$os); did not write $PROFILE_FILE; re-run ./install.sh with no arguments and choose portable or local"
+    fi
     exit 1
+  fi
+
+  # Settings are taken in ALL_SETTINGS order, so argument order and repeats do
+  # not matter. No arguments means every setting of the profile.
+  if [[ "$named" -eq 1 ]]; then
+    if [[ "$ask" -eq 1 ]]; then
+      next='re-run and choose a profile that includes it'
+    else
+      next='to change the profile, run ./install.sh with no arguments'
+    fi
+    dotfiles_check_in_profile "$profile" "$next" "$@" || exit 1
+    settings=''
+    for setting in $ALL_SETTINGS; do
+      if dotfiles_has_word "$*" "$setting"; then
+        settings="${settings:+$settings }$setting"
+      fi
+    done
+  else
+    settings="$(dotfiles_profile_settings "$profile")"
   fi
   dotfiles_msg "dotfiles install: step 2/5 select profile — done ($(( $(date +%s) - start_ts ))s)"
 
@@ -665,9 +873,13 @@ main() {
   # is left exactly as it was.
   start_ts=$(date +%s)
   dotfiles_msg 'dotfiles install: step 3/5 ensure Neovim — starting'
-  if [[ "$os" == darwin || "$os" == linux ]]; then
+  if ! dotfiles_has_word "$settings" nvim; then
+    dotfiles_msg 'dotfiles install: step 3/5 ensure Neovim — skipped (nvim not named)'
+  elif [[ "$os" == darwin || "$os" == linux ]]; then
     if ! dotfiles_ensure_nvim "$os"; then
-      dotfiles_msg "dotfiles install: stopped at step 3/5 ($(( $(date +%s) - start_ts ))s); not done: $PROFILE_FILE, dotfile links, vim-plug. Neovim items reported above as created / already correct / downloaded are kept and reused on re-run"
+      not_done='dotfile links, vim-plug'
+      [[ "$ask" -eq 0 ]] || not_done="$PROFILE_FILE, $not_done"
+      dotfiles_msg "dotfiles install: stopped at step 3/5 ($(( $(date +%s) - start_ts ))s); not done: $not_done. Neovim items reported above as created / already correct / downloaded are kept and reused on re-run"
       exit 1
     fi
   else
@@ -677,13 +889,17 @@ main() {
 
   start_ts=$(date +%s)
   dotfiles_msg 'dotfiles install: step 4/5 write profile and symlink dotfiles — starting'
-  printf '%s\n' "$profile" >"$PROFILE_FILE"
-  dotfiles_msg "dotfiles install: wrote $PROFILE_FILE (1 line): $profile"
-
-  profile="$(dotfiles_read_profile_file)"
+  if [[ "$ask" -eq 0 ]]; then
+    dotfiles_msg "dotfiles install: write profile — skipped (naming settings leaves $PROFILE_FILE as is)"
+  else
+    printf '%s\n' "$profile" >"$PROFILE_FILE"
+    dotfiles_msg "dotfiles install: wrote $PROFILE_FILE (1 line): $profile"
+    profile="$(dotfiles_read_profile_file)"
+  fi
 
   if [[ "$os" == darwin || "$os" == linux ]]; then
-    dotfiles_apply_symlinks "$profile" "$os"
+    plan="$(dotfiles_plan_links "$profile" "$os" "$settings")"
+    dotfiles_apply_symlinks "$plan"
   else
     dotfiles_msg 'dotfiles install: symlinks skipped (non-Unix OS)'
   fi
@@ -691,7 +907,9 @@ main() {
 
   start_ts=$(date +%s)
   dotfiles_msg 'dotfiles install: step 5/5 vim-plug and Neovim plugins — starting'
-  if [[ "$os" == darwin || "$os" == linux ]]; then
+  if ! dotfiles_has_word "$settings" nvim; then
+    dotfiles_msg 'dotfiles install: step 5/5 vim-plug and Neovim plugins — skipped (nvim not named)'
+  elif [[ "$os" == darwin || "$os" == linux ]]; then
     if ! dotfiles_ensure_vim_plugins "$profile"; then
       dotfiles_msg "dotfiles install: stopped at step 5/5 ($(( $(date +%s) - start_ts ))s); $PROFILE_FILE and symlinks are already in place — fix the error above and re-run"
       exit 1
@@ -700,6 +918,12 @@ main() {
     dotfiles_msg 'dotfiles install: step 5/5 vim-plug — skipped (non-Unix OS)'
   fi
   dotfiles_msg "dotfiles install: step 5/5 vim-plug and Neovim plugins — done ($(( $(date +%s) - start_ts ))s)"
+  if [[ "$os" == darwin || "$os" == linux ]]; then
+    dotfiles_report_settings "$settings" "$plan"
+    if dotfiles_has_word "$settings" nvim; then
+      dotfiles_report_path "$profile"
+    fi
+  fi
   dotfiles_msg "dotfiles install: complete — profile=$profile os=$os"
 }
 

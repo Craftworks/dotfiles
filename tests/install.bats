@@ -1,0 +1,524 @@
+#!/usr/bin/env bats
+# Runs install.sh as a separate process against a throwaway HOME. The only
+# inputs are arguments, stdin, that HOME, SHELL and PATH (with fake commands on
+# it); assertions are on exit status, messages, links and the profile file.
+
+setup() {
+  REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+  TEST_HOME="$BATS_TEST_TMPDIR/home"
+  FAKE_BIN="$BATS_TEST_TMPDIR/bin"
+  mkdir "$TEST_HOME" "$FAKE_BIN" "$BATS_TEST_TMPDIR/tmp"
+  PROFILE="$TEST_HOME/.dotfiles-profile"
+
+  # No test may reach the network.
+  fake_command curl 'exit 7'
+  fake_command wget 'exit 4'
+  fake_os Darwin
+}
+
+fake_command() {
+  printf '#!/bin/sh\n%s\n' "$2" >"$FAKE_BIN/$1"
+  chmod +x "$FAKE_BIN/$1"
+}
+
+# fake_os Darwin|Linux — what uname reports to the installer.
+fake_os() {
+  local machine=x86_64
+  [ "$1" = Darwin ] && machine=arm64
+  fake_command uname "case \"\$1\" in -m) echo $machine ;; *) echo $1 ;; esac"
+}
+
+# An nvim already unpacked at the pinned version, which the installer reuses.
+fake_pinned_nvim() {
+  local version
+  version="$(sed -n "s/^NVIM_VERSION='\(.*\)'$/\1/p" "$REPO/install-pins.env")"
+  NVIM_BIN="$TEST_HOME/.local/nvim/$version/bin/nvim"
+  mkdir -p "$(dirname "$NVIM_BIN")"
+  printf '#!/bin/sh\nexit 0\n' >"$NVIM_BIN"
+  chmod +x "$NVIM_BIN"
+}
+
+# install_answering <profile> — env -i keeps the developer's HOME, XDG
+# directories and PATH out of the run.
+install_answering() {
+  env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" \
+    PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" <<<"$1"
+}
+
+# install_named <setting>... — a run that names settings; stdin is empty, so
+# any prompt would make it fail.
+install_named() {
+  env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" \
+    PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" "$@" </dev/null
+}
+
+# install_named_answering <profile> <setting>... — a run that names settings and
+# is expected to ask for the profile.
+install_named_answering() {
+  local answer="$1"
+  shift
+  env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" \
+    PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" "$@" <<<"$answer"
+}
+
+# Plain [ ] and grep throughout: on bash 3.2 a failing [[ ]] in the middle of
+# a test does not fail it.
+assert_output_contains() {
+  grep -qF -- "$1" <<<"$output" || {
+    printf 'missing from output: %s\n--- output ---\n%s\n' "$1" "$output"
+    return 1
+  }
+}
+
+assert_output_lacks() {
+  if grep -qF -- "$1" <<<"$output"; then
+    printf 'unexpected in output: %s\n--- output ---\n%s\n' "$1" "$output"
+    return 1
+  fi
+}
+
+# Every symlink in HOME, relative to it.
+home_links() {
+  (cd "$TEST_HOME" && find . -type l | sed 's|^\./||' | LC_ALL=C sort)
+}
+
+PORTABLE_DARWIN_DOTFILES='.bash_aliases
+.bash_aliases-darwin
+.bash_profile
+.bashrc
+.bashrc-darwin
+.zprofile
+.zshenv
+.zshrc'
+
+PORTABLE_LINUX_DOTFILES='.bash_aliases
+.bash_aliases-linux
+.bash_profile
+.bashrc
+.bashrc-linux
+.zprofile
+.zshenv
+.zshrc'
+
+# assert_portable_install <dotfiles> — exactly the links of a portable run.
+assert_portable_install() {
+  local expected rel
+  expected="$(printf '%s\n' "$1" .config/nvim/init.vim .local/bin/nvim .local/bin/vi | LC_ALL=C sort)"
+  diff <(printf '%s\n' "$expected") <(home_links)
+
+  for rel in $1; do
+    [ "$(readlink "$TEST_HOME/$rel")" = "$REPO/$rel" ]
+  done
+  [ "$(readlink "$TEST_HOME/.config/nvim/init.vim")" = "$REPO/nvim/init.vim" ]
+  [ "$(readlink "$TEST_HOME/.local/bin/nvim")" = "$NVIM_BIN" ]
+  [ "$(readlink "$TEST_HOME/.local/bin/vi")" = "$NVIM_BIN" ]
+
+  diff <(echo portable) "$PROFILE"
+}
+
+@test "portable on macOS creates the links and writes the profile file" {
+  fake_pinned_nvim
+
+  run install_answering portable
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'vim-plug — skipped (profile portable)'
+  assert_output_contains 'complete — profile=portable os=darwin'
+  assert_portable_install "$PORTABLE_DARWIN_DOTFILES"
+}
+
+@test "portable on Linux links the Linux bash files" {
+  fake_os Linux
+  fake_pinned_nvim
+
+  run install_answering portable
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'complete — profile=portable os=linux'
+  assert_portable_install "$PORTABLE_LINUX_DOTFILES"
+}
+
+@test "re-running succeeds and reports existing links as already correct" {
+  fake_pinned_nvim
+  run install_answering portable
+  [ "$status" -eq 0 ]
+
+  run install_answering portable
+
+  [ "$status" -eq 0 ]
+  local rel
+  for rel in $PORTABLE_DARWIN_DOTFILES; do
+    assert_output_contains "link $TEST_HOME/$rel: already correct -> $REPO/$rel"
+  done
+  assert_output_contains "link $TEST_HOME/.config/nvim/init.vim: already correct -> $REPO/nvim/init.vim"
+  assert_output_contains "neovim — link already correct: $TEST_HOME/.local/bin/nvim"
+  assert_output_contains "vi — already correct: $TEST_HOME/.local/bin/vi"
+  assert_portable_install "$PORTABLE_DARWIN_DOTFILES"
+}
+
+@test "a conflicting file in HOME stops the run with no dotfile linked" {
+  fake_pinned_nvim
+  echo 'my own zshrc' >"$TEST_HOME/.zshrc"
+
+  run install_answering portable
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "link $TEST_HOME/.zshrc: conflict"
+  assert_output_contains 'aborting (no changes)'
+  diff <(echo 'my own zshrc') "$TEST_HOME/.zshrc"
+  # The Neovim links and the profile file are in place before the links are
+  # checked, so both stay.
+  diff <(printf '%s\n' .local/bin/nvim .local/bin/vi) <(home_links)
+  diff <(echo portable) "$PROFILE"
+}
+
+@test "server on a non-Linux OS stops without writing the profile file" {
+  fake_pinned_nvim
+
+  run install_answering server
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'profile server is only allowed on linux (detected OS=darwin)'
+  assert_output_contains 're-run ./install.sh with no arguments and choose portable or local'
+  [ ! -e "$PROFILE" ]
+  [ -z "$(home_links)" ]
+}
+
+@test "a Neovim failure leaves the profile file unwritten" {
+  # No unpacked nvim, so the installer has to download and the fake curl fails.
+  run install_answering portable
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'download failed (curl exit=7'
+  [ ! -e "$PROFILE" ]
+  [ -z "$(home_links)" ]
+}
+
+@test "a Neovim failure leaves an existing profile file unchanged" {
+  echo local >"$PROFILE"
+
+  run install_answering portable
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'download failed (curl exit=7'
+  diff <(echo local) "$PROFILE"
+}
+
+@test "naming one setting links only its files and keeps the profile file" {
+  echo portable >"$PROFILE"
+
+  run install_named zsh
+
+  [ "$status" -eq 0 ]
+  diff <(printf '%s\n' .zprofile .zshenv .zshrc) <(home_links)
+  diff <(echo portable) "$PROFILE"
+  assert_output_contains 'installed settings: zsh'
+  assert_output_contains 'ensure Neovim — skipped (nvim not named)'
+  assert_output_contains 'vim-plug and Neovim plugins — skipped (nvim not named)'
+}
+
+@test "order and repeats of names do not matter" {
+  echo portable >"$PROFILE"
+  fake_pinned_nvim
+
+  run install_named nvim zsh nvim
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'installed settings: zsh nvim'
+  diff <(printf '%s\n' .config/nvim/init.vim .local/bin/nvim .local/bin/vi .zprofile .zshenv .zshrc) <(home_links)
+}
+
+@test "nvim on portable installs Neovim and init.vim without plugins" {
+  echo portable >"$PROFILE"
+  fake_pinned_nvim
+
+  run install_named nvim
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'vim-plug — skipped (profile portable)'
+  diff <(printf '%s\n' .config/nvim/init.vim .local/bin/nvim .local/bin/vi) <(home_links)
+}
+
+@test "bash and git on local link their own files, without Neovim or vim-plug" {
+  echo local >"$PROFILE"
+
+  run install_named git bash
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'installed settings: bash git'
+  assert_output_contains 'vim-plug and Neovim plugins — skipped (nvim not named)'
+  diff <(printf '%s\n' .bash_aliases .bash_aliases-darwin .bash_profile .bashrc .bashrc-darwin \
+    .git-completion.bash .git-prompt.sh .gitconfig) <(home_links)
+}
+
+@test "screen on server links only .screenrc" {
+  fake_os Linux
+  echo server >"$PROFILE"
+
+  run install_named screen
+
+  [ "$status" -eq 0 ]
+  diff <(echo .screenrc) <(home_links)
+}
+
+@test "cursor is reported as skipped while its files are not in the repo" {
+  [ ! -e "$REPO/cursor" ] || skip "cursor files are in the repo"
+  echo local >"$PROFILE"
+
+  run install_named cursor
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'skip cursor (cursor/ not in repo yet)'
+  assert_output_contains 'installed settings: none'
+  assert_output_contains 'skipped settings (files not in repo): cursor'
+  [ -z "$(home_links)" ]
+}
+
+@test "--help and -h list the settings and change nothing" {
+  local flag setting
+  for flag in --help -h; do
+    run install_named zsh "$flag"
+
+    [ "$status" -eq 0 ]
+    for setting in bash zsh screen git nvim cursor; do
+      grep -qE "^  $setting " <<<"$output"
+    done
+    [ -z "$(ls -A "$TEST_HOME")" ]
+  done
+}
+
+@test "--help says cursor is skipped while its files are not in the repo" {
+  [ ! -e "$REPO/cursor" ] || skip "cursor files are in the repo"
+
+  run install_named --help
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'Cursor settings and keybindings (not in the repo yet, so skipped)'
+}
+
+@test "an unknown name stops the run even when other names are valid" {
+  echo portable >"$PROFILE"
+
+  run install_named zsh vim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "'vim' is not a setting name; use one of: bash zsh screen git nvim cursor"
+  assert_output_contains 'Nothing was changed'
+  [ -z "$(home_links)" ]
+}
+
+@test "a name the profile does not include stops the run even when others are included" {
+  echo portable >"$PROFILE"
+
+  run install_named zsh screen
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "'screen' is not included in profile portable"
+  assert_output_contains 'run ./install.sh with no arguments'
+  [ -z "$(home_links)" ]
+  diff <(echo portable) "$PROFILE"
+}
+
+@test "naming a setting without a profile file asks for the profile and installs only that setting" {
+  run install_named_answering portable zsh
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'Select profile:'
+  assert_output_contains 'installed settings: zsh'
+  diff <(printf '%s\n' .zprofile .zshenv .zshrc) <(home_links)
+  diff <(echo portable) "$PROFILE"
+}
+
+@test "the profile file is written after the Neovim step and kept when links conflict" {
+  fake_pinned_nvim
+  echo 'my own zshrc' >"$TEST_HOME/.zshrc"
+
+  run install_named_answering portable zsh nvim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "link $TEST_HOME/.zshrc: conflict"
+  diff <(printf '%s\n' .local/bin/nvim .local/bin/vi) <(home_links)
+  diff <(echo portable) "$PROFILE"
+}
+
+@test "a Neovim failure in a first named run leaves the profile file unwritten" {
+  run install_named_answering portable zsh nvim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "not done: $PROFILE, dotfile links, vim-plug"
+  [ ! -e "$PROFILE" ]
+  [ -z "$(home_links)" ]
+}
+
+@test "an unknown name is rejected before the profile prompt" {
+  run install_named_answering portable vim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "'vim' is not a setting name"
+  ! grep -qF 'Select profile:' <<<"$output" || false
+  [ -z "$(ls -A "$TEST_HOME")" ]
+}
+
+@test "a name the chosen profile does not include changes nothing, profile file included" {
+  run install_named_answering portable zsh screen
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "'screen' is not included in profile portable"
+  assert_output_contains 're-run and choose a profile that includes it. Nothing was changed'
+  [ -z "$(ls -A "$TEST_HOME")" ]
+}
+
+@test "choosing server on a non-Linux OS in a first named run changes nothing" {
+  run install_named_answering server screen
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'profile server is only allowed on linux (detected OS=darwin)'
+  assert_output_contains 're-run and choose portable or local. Nothing was changed'
+  [ -z "$(ls -A "$TEST_HOME")" ]
+}
+
+@test "a run that names settings after the first one does not prompt" {
+  run install_named_answering portable zsh
+  [ "$status" -eq 0 ]
+
+  run install_named bash
+
+  [ "$status" -eq 0 ]
+  ! grep -qF 'Select profile:' <<<"$output" || false
+  assert_output_contains 'using saved profile=portable'
+}
+
+@test "a profile prompt with no input left stops the run and changes nothing" {
+  run install_named zsh
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'no profile was entered'
+  [ -z "$(ls -A "$TEST_HOME")" ]
+}
+
+@test "an invalid profile file stops the run and is not overwritten" {
+  echo laptop >"$PROFILE"
+
+  run install_named zsh
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'must contain one line: portable, local, or server (got: laptop)'
+  assert_output_contains 'Nothing was changed'
+  diff <(echo laptop) "$PROFILE"
+  [ -z "$(home_links)" ]
+}
+
+@test "a saved server profile on a non-Linux OS stops the run" {
+  echo server >"$PROFILE"
+
+  run install_named screen nvim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "cannot install 'screen nvim'"
+  assert_output_contains 'profile server is only allowed on linux (detected OS=darwin)'
+  assert_output_contains 'run ./install.sh with no arguments and choose portable or local'
+  assert_output_contains 'Nothing was changed'
+  diff <(echo server) "$PROFILE"
+  [ -z "$(home_links)" ]
+}
+
+@test "a conflict in a setting that was not named does not block the run" {
+  echo portable >"$PROFILE"
+  echo 'my own bashrc' >"$TEST_HOME/.bashrc"
+
+  run install_named zsh
+
+  [ "$status" -eq 0 ]
+  diff <(printf '%s\n' .zprofile .zshenv .zshrc) <(home_links)
+  diff <(echo 'my own bashrc') "$TEST_HOME/.bashrc"
+}
+
+@test "a conflict in a named setting stops the run before any link" {
+  echo portable >"$PROFILE"
+  echo 'my own zshrc' >"$TEST_HOME/.zshrc"
+
+  run install_named bash zsh
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "link $TEST_HOME/.zshrc: conflict"
+  [ -z "$(home_links)" ]
+}
+
+@test "a Neovim failure in a named run links nothing and keeps the profile file" {
+  echo local >"$PROFILE"
+
+  run install_named zsh nvim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'not done: dotfile links, vim-plug'
+  [ -z "$(home_links)" ]
+  diff <(echo local) "$PROFILE"
+}
+
+# install_in_env <login shell> <extra PATH dir or ''> <setting>... — a named run
+# where what the developer's shell would provide is chosen by the test.
+install_in_env() {
+  local shell="$1" dir="$2"
+  shift 2
+  env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" SHELL="$shell" \
+    PATH="${dir:+$dir:}$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" "$@" </dev/null
+}
+
+@test "nvim without a shell setting asks to install bash or zsh for PATH" {
+  echo portable >"$PROFILE"
+  fake_pinned_nvim
+
+  run install_in_env /bin/zsh '' nvim
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'run ./install.sh bash or ./install.sh zsh (login shell: zsh), then open a new shell'
+}
+
+@test "the PATH advice offers only the shell settings the profile includes" {
+  fake_os Linux
+  echo server >"$PROFILE"
+  fake_pinned_nvim
+  # server also runs vim-plug: an existing plug.vim that "matches" the pin means
+  # nothing is downloaded, and the fake nvim accepts PlugInstall.
+  mkdir -p "$TEST_HOME/.local/share/nvim/site/autoload"
+  touch "$TEST_HOME/.local/share/nvim/site/autoload/plug.vim"
+  local sha
+  sha="$(sed -n "s/^VIM_PLUG_SHA256='\(.*\)'$/\1/p" "$REPO/install-pins.env")"
+  fake_command sha256sum "echo '$sha  -'"
+
+  run install_in_env /bin/zsh '' nvim
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'run ./install.sh bash (login shell: zsh), then open a new shell'
+}
+
+@test "a linked setting for the login shell only needs a new shell" {
+  echo portable >"$PROFILE"
+  fake_pinned_nvim
+
+  run install_in_env /bin/zsh '' nvim zsh
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'open a new shell to start the pinned Neovim'
+  assert_output_lacks './install.sh bash'
+}
+
+@test "a setting for another shell does not count for the login shell" {
+  echo portable >"$PROFILE"
+  fake_pinned_nvim
+
+  run install_in_env /bin/zsh '' nvim bash
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'run ./install.sh bash or ./install.sh zsh'
+}
+
+@test "no PATH advice when nvim and vi already start the pinned Neovim" {
+  echo portable >"$PROFILE"
+  fake_pinned_nvim
+
+  run install_in_env /bin/zsh "$TEST_HOME/.local/bin" nvim
+
+  [ "$status" -eq 0 ]
+  assert_output_lacks 'dotfiles install: PATH'
+}
