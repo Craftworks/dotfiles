@@ -52,6 +52,15 @@ install_named() {
     PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" "$@" </dev/null
 }
 
+# install_named_answering <profile> <setting>... — a run that names settings and
+# is expected to ask for the profile.
+install_named_answering() {
+  local answer="$1"
+  shift
+  env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" \
+    PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" "$@" <<<"$answer"
+}
+
 # Plain [ ] and grep throughout: on bash 3.2 a failing [[ ]] in the middle of
 # a test does not fail it.
 assert_output_contains() {
@@ -303,11 +312,80 @@ assert_portable_install() {
   diff <(echo portable) "$PROFILE"
 }
 
-@test "naming a setting without a profile file stops and changes nothing" {
+@test "naming a setting without a profile file asks for the profile and installs only that setting" {
+  run install_named_answering portable zsh
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'Select profile:'
+  assert_output_contains 'installed settings: zsh'
+  diff <(printf '%s\n' .zprofile .zshenv .zshrc) <(home_links)
+  diff <(echo portable) "$PROFILE"
+}
+
+@test "the profile file is written after the Neovim step and kept when links conflict" {
+  fake_pinned_nvim
+  echo 'my own zshrc' >"$TEST_HOME/.zshrc"
+
+  run install_named_answering portable zsh nvim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "link $TEST_HOME/.zshrc: conflict"
+  diff <(printf '%s\n' .local/bin/nvim .local/bin/vi) <(home_links)
+  diff <(echo portable) "$PROFILE"
+}
+
+@test "a Neovim failure in a first named run leaves the profile file unwritten" {
+  run install_named_answering portable zsh nvim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "not done: $PROFILE, dotfile links, vim-plug"
+  [ ! -e "$PROFILE" ]
+  [ -z "$(home_links)" ]
+}
+
+@test "an unknown name is rejected before the profile prompt" {
+  run install_named_answering portable vim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "'vim' is not a setting name"
+  ! grep -qF 'Select profile:' <<<"$output" || false
+  [ -z "$(ls -A "$TEST_HOME")" ]
+}
+
+@test "a name the chosen profile does not include changes nothing, profile file included" {
+  run install_named_answering portable zsh screen
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "'screen' is not included in profile portable"
+  assert_output_contains 're-run and choose a profile that includes it. Nothing was changed'
+  [ -z "$(ls -A "$TEST_HOME")" ]
+}
+
+@test "choosing server on a non-Linux OS in a first named run changes nothing" {
+  run install_named_answering server screen
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'profile server is only allowed on linux (detected OS=darwin)'
+  assert_output_contains 're-run and choose portable or local. Nothing was changed'
+  [ -z "$(ls -A "$TEST_HOME")" ]
+}
+
+@test "a run that names settings after the first one does not prompt" {
+  run install_named_answering portable zsh
+  [ "$status" -eq 0 ]
+
+  run install_named bash
+
+  [ "$status" -eq 0 ]
+  ! grep -qF 'Select profile:' <<<"$output" || false
+  assert_output_contains 'using saved profile=portable'
+}
+
+@test "a profile prompt with no input left stops the run and changes nothing" {
   run install_named zsh
 
   [ "$status" -ne 0 ]
-  assert_output_contains 'run ./install.sh with no arguments first'
+  assert_output_contains 'no profile was entered'
   [ -z "$(ls -A "$TEST_HOME")" ]
 }
 

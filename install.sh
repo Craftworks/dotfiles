@@ -129,8 +129,9 @@ dotfiles_usage() {
     '       ./install.sh -h | --help' \
     '' \
     'With no SETTING, asks for the profile and installs every setting in it.' \
-    "With SETTINGs, installs only those, using the profile saved in $PROFILE_FILE." \
-    'The profile is not asked for, and that file is not rewritten.' \
+    "With SETTINGs, installs only those, using the profile saved in $PROFILE_FILE" \
+    'without asking for it or rewriting that file. If the file does not exist yet,' \
+    'asks for the profile and saves it.' \
     '' \
     'Settings [profiles that include them]:'
   for setting in $ALL_SETTINGS; do
@@ -156,27 +157,25 @@ dotfiles_check_names() {
   return "$bad"
 }
 
-# dotfiles_check_in_profile <profile> <name>...
+# dotfiles_check_in_profile <profile> <next step on rejection> <name>...
 dotfiles_check_in_profile() {
   local profile="$1"
+  local next="$2"
   local arg allowed bad=0
-  shift
+  shift 2
   allowed="$(dotfiles_profile_settings "$profile")"
   for arg in "$@"; do
     if ! dotfiles_has_word "$allowed" "$arg"; then
-      dotfiles_msg "dotfiles install: stopped — '$arg' is not included in profile $profile (it has: $allowed); to change the profile, run ./install.sh with no arguments. Nothing was changed"
+      dotfiles_msg "dotfiles install: stopped — '$arg' is not included in profile $profile (it has: $allowed); $next. Nothing was changed"
       bad=1
     fi
   done
   return "$bad"
 }
 
-# The profile for a run that names settings: only ever read, never asked for.
+# The profile for a run that names settings when the profile file exists: it is
+# only read, so a bad one stops the run instead of being asked for again.
 dotfiles_saved_profile() {
-  if [[ ! -e "$PROFILE_FILE" ]]; then
-    dotfiles_msg "dotfiles install: stopped — naming settings needs a saved profile, and $PROFILE_FILE does not exist; run ./install.sh with no arguments first. Nothing was changed"
-    return 1
-  fi
   if ! dotfiles_read_profile_file; then
     dotfiles_msg "dotfiles install: stopped — left $PROFILE_FILE as is; fix it, or run ./install.sh with no arguments to choose the profile again. Nothing was changed"
     return 1
@@ -192,7 +191,13 @@ dotfiles_prompt_profile() {
     dotfiles_msg '  2) local    — your daily machine'
     dotfiles_msg '  3) server    — Linux server / SSH (Linux only)'
     printf 'Enter 1, 2, or 3 (or portable | local | server): ' >&2
-    read -r choice
+    # Without this, closed stdin would repeat the invalid-choice message forever.
+    # A last line with no newline still counts as input.
+    if ! read -r choice && [[ -z "$choice" ]]; then
+      dotfiles_msg ''
+      dotfiles_msg 'dotfiles install: stopped — no profile was entered (stdin is closed); run interactively, or pipe in portable, local or server. Nothing was changed'
+      return 1
+    fi
     profile="${choice//[[:space:]]/}"
     case "$profile" in
       1 | portable)
@@ -756,7 +761,7 @@ dotfiles_ensure_vim_plugins() {
 
 main() {
   local os profile start_ts arg settings setting plan=''
-  local named=0 not_done
+  local named=0 ask=1 not_done next
 
   for arg in "$@"; do
     case "$arg" in
@@ -769,6 +774,8 @@ main() {
   if [[ "$#" -gt 0 ]]; then
     named=1
     dotfiles_check_names "$@" || exit 1
+    # A saved profile is used as is; without one, this run asks and saves it.
+    [[ ! -e "$PROFILE_FILE" ]] || ask=0
   fi
 
   start_ts=$(date +%s)
@@ -782,17 +789,19 @@ main() {
 
   start_ts=$(date +%s)
   dotfiles_msg 'dotfiles install: step 2/5 select profile — starting'
-  if [[ "$named" -eq 1 ]]; then
+  if [[ "$ask" -eq 1 ]]; then
+    profile="$(dotfiles_prompt_profile)" || exit 1
+    dotfiles_msg "dotfiles install: selected profile=$profile"
+  else
     profile="$(dotfiles_saved_profile)" || exit 1
     dotfiles_msg "dotfiles install: using saved profile=$profile from $PROFILE_FILE"
-  else
-    profile="$(dotfiles_prompt_profile)"
-    dotfiles_msg "dotfiles install: selected profile=$profile"
   fi
 
   if [[ "$profile" == server && "$os" != linux ]]; then
-    if [[ "$named" -eq 1 ]]; then
+    if [[ "$ask" -eq 0 ]]; then
       dotfiles_msg "dotfiles install: stopped — cannot install '$*': profile server is only allowed on linux (detected OS=$os), and $PROFILE_FILE says server; run ./install.sh with no arguments and choose portable or local. Nothing was changed"
+    elif [[ "$named" -eq 1 ]]; then
+      dotfiles_msg "dotfiles install: stopped — cannot install '$*': profile server is only allowed on linux (detected OS=$os); did not write $PROFILE_FILE; re-run and choose portable or local. Nothing was changed"
     else
       dotfiles_msg "dotfiles install: stopped — profile server is only allowed on linux (detected OS=$os); did not write $PROFILE_FILE; re-run ./install.sh with no arguments and choose portable or local"
     fi
@@ -802,7 +811,12 @@ main() {
   # Settings are taken in ALL_SETTINGS order, so argument order and repeats do
   # not matter. No arguments means every setting of the profile.
   if [[ "$named" -eq 1 ]]; then
-    dotfiles_check_in_profile "$profile" "$@" || exit 1
+    if [[ "$ask" -eq 1 ]]; then
+      next='re-run and choose a profile that includes it'
+    else
+      next='to change the profile, run ./install.sh with no arguments'
+    fi
+    dotfiles_check_in_profile "$profile" "$next" "$@" || exit 1
     settings=''
     for setting in $ALL_SETTINGS; do
       if dotfiles_has_word "$*" "$setting"; then
@@ -823,7 +837,7 @@ main() {
   elif [[ "$os" == darwin || "$os" == linux ]]; then
     if ! dotfiles_ensure_nvim "$os"; then
       not_done='dotfile links, vim-plug'
-      [[ "$named" -eq 1 ]] || not_done="$PROFILE_FILE, $not_done"
+      [[ "$ask" -eq 0 ]] || not_done="$PROFILE_FILE, $not_done"
       dotfiles_msg "dotfiles install: stopped at step 3/5 ($(( $(date +%s) - start_ts ))s); not done: $not_done. Neovim items reported above as created / already correct / downloaded are kept and reused on re-run"
       exit 1
     fi
@@ -834,7 +848,7 @@ main() {
 
   start_ts=$(date +%s)
   dotfiles_msg 'dotfiles install: step 4/5 write profile and symlink dotfiles — starting'
-  if [[ "$named" -eq 1 ]]; then
+  if [[ "$ask" -eq 0 ]]; then
     dotfiles_msg "dotfiles install: write profile — skipped (naming settings leaves $PROFILE_FILE as is)"
   else
     printf '%s\n' "$profile" >"$PROFILE_FILE"
