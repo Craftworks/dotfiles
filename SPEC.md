@@ -49,7 +49,7 @@ Neovim の設定は `nvim/init.vim` の 1 ファイルで、インストーラ�
 
 どの OS でも `vi` でこの Neovim が起動します。Windows は未実装です（[#7](https://github.com/Craftworks/dotfiles/issues/7)）。
 
-GUI の Neovide は、macOS / Windows の `local` でインストール時に希望した場合だけ入ります。インストーラはまだ希望を尋ねません（[#6](https://github.com/Craftworks/dotfiles/issues/6)）。
+GUI の Neovide は、macOS / Windows の `local` でインストール時に希望した場合だけ入ります。インストーラはまだ希望を尋ねません（[#6](https://github.com/Craftworks/dotfiles/issues/6)）。macOS では、`download-neovide.sh` で入れた Neovide は Finder から開いてもこのリポジトリの Neovim を使います。
 
 ## GNU screen
 
