@@ -198,3 +198,8 @@ if s:plugins_ready
   " Personal snippets are machine-local (not tracked in this repo).
   let g:neosnippet#snippets_directory = stdpath('config') . '/snippets'
 endif
+
+" Neovide-only settings live in neovide.vim, next to the real init.vim.
+if exists('g:neovide')
+  execute 'source' fnameescape(fnamemodify(resolve(expand('<sfile>:p')), ':h') . '/neovide.vim')
+endif

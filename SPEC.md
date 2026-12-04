@@ -43,13 +43,15 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 
 ## エディタ
 
-Neovim の設定は `nvim/init.vim` の 1 ファイルで、インストーラが `~/.config/nvim/init.vim`（Windows は `%LOCALAPPDATA%\nvim`）にリンクします。プラグインは `portable` 以外で vim-plug により入ります。プラグインが入っていれば、保存時に lint します（その linter がマシンにある場合）。Neovim はマウスを使いません。ドラッグでの選択とコピーは、ターミナルの操作のままです。
+Neovim の設定は `nvim/init.vim` と、Neovide だけが読む `nvim/neovide.vim` です。インストーラは `init.vim` を `~/.config/nvim/init.vim`（Windows は `%LOCALAPPDATA%\nvim`）にリンクします。プラグインは `portable` 以外で vim-plug により入ります。プラグインが入っていれば、保存時に lint します（その linter がマシンにある場合）。ターミナルの Neovim はマウスを使いません。ドラッグでの選択とコピーは、ターミナルの操作のままです。
 
 インストーラは Neovim の公式バイナリ（Windows は zip、macOS は Intel / Apple Silicon 別の tar.gz、Linux は x86_64 / arm64 の tar.gz）を取ってきます。macOS / Linux ではどのプロファイルでも、Homebrew やパッケージマネージャで入れた Neovim が既にあってもこちらを使います。Windows では Neovim が無いときだけ取ってきます。ダウンロードするもののバージョンとチェックサムは `install-pins.env` で固定しています。
 
 どの OS でも `vi` でこの Neovim が起動します。Windows は未実装です（[#7](https://github.com/Craftworks/dotfiles/issues/7)）。
 
 GUI の Neovide は、macOS / Windows の `local` でインストール時に希望した場合だけ入ります。インストーラはまだ希望を尋ねません（[#6](https://github.com/Craftworks/dotfiles/issues/6)）。macOS では、`download-neovide.sh` で入れた Neovide は Finder から開いてもこのリポジトリの Neovim を使います。
+
+Neovide では、マウスを Neovim が受け取り（スクロールでき、ドラッグは Select モードになります）、アニメーションを切ります。タブを開く、閉じる、保存、コピー、貼り付けには、macOS では ⌘、それ以外では主に Ctrl を使うキーを割り当てます。
 
 ## GNU screen
 
