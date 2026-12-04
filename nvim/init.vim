@@ -31,6 +31,9 @@ if g:dotfiles_profile !=# 'portable'
     Plug 'hotchpotch/perldoc-vim'
     Plug 'motemen/xslate-vim'
     Plug 'dense-analysis/ale'
+    " Shows IME composing text in Neovide. Keep it outside exists('g:neovide'):
+    " the installer's headless PlugInstall must see it. Inert elsewhere.
+    Plug 'sevenc-nanashi/neov-ime.nvim'
     call plug#end()
 
     let s:plugins_missing = filter(keys(g:plugs), '!isdirectory(g:plugs[v:val].dir)')

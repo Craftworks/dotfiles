@@ -93,6 +93,7 @@
 
 - `portable` ではプラグインを読まない。`vim -N -u` でも読める（Vim 8.0.1630 以降）。別の vimrc は作らない。
 - Neovide 専用の設定は `nvim/neovide.vim` に置き、`g:neovide` があるときだけ読む。`neovide.vim` はリンクせず、`init.vim` の実体と同じディレクトリから読む。
+- Neovide 専用のプラグインも、`g:neovide` で絞らずに列挙する。インストーラの headless な PlugInstall には `g:neovide` が無い。
 - 外部コマンドを呼ぶ `!` マップは `g:dotfiles_profile` や `has('unix')` でガードする。
 - コマンドを実行するマップに素の矢印キーを使わない。`mouse=` では、ターミナルがスクロールを矢印キーとして送ることがある。
 - lint は ALE に任せ、保存時だけ走らせる。`perl -c` はファイル内のコードを実行するので、開いただけでは走らせない。
