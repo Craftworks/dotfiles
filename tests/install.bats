@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # Runs install.sh as a separate process against a throwaway HOME. The only
-# inputs are stdin, that HOME and fake commands on PATH; assertions are on
-# exit status, messages, links and the profile file.
+# inputs are arguments, stdin, that HOME, SHELL and PATH (with fake commands on
+# it); assertions are on exit status, messages, links and the profile file.
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
@@ -68,6 +68,13 @@ assert_output_contains() {
     printf 'missing from output: %s\n--- output ---\n%s\n' "$1" "$output"
     return 1
   }
+}
+
+assert_output_lacks() {
+  if grep -qF -- "$1" <<<"$output"; then
+    printf 'unexpected in output: %s\n--- output ---\n%s\n' "$1" "$output"
+    return 1
+  fi
 }
 
 # Every symlink in HOME, relative to it.
@@ -446,4 +453,72 @@ assert_portable_install() {
   assert_output_contains 'not done: dotfile links, vim-plug'
   [ -z "$(home_links)" ]
   diff <(echo local) "$PROFILE"
+}
+
+# install_in_env <login shell> <extra PATH dir or ''> <setting>... — a named run
+# where what the developer's shell would provide is chosen by the test.
+install_in_env() {
+  local shell="$1" dir="$2"
+  shift 2
+  env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" SHELL="$shell" \
+    PATH="${dir:+$dir:}$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" "$@" </dev/null
+}
+
+@test "nvim without a shell setting asks to install bash or zsh for PATH" {
+  echo portable >"$PROFILE"
+  fake_pinned_nvim
+
+  run install_in_env /bin/zsh '' nvim
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'run ./install.sh bash or ./install.sh zsh (login shell: zsh), then open a new shell'
+}
+
+@test "the PATH advice offers only the shell settings the profile includes" {
+  fake_os Linux
+  echo server >"$PROFILE"
+  fake_pinned_nvim
+  # server also runs vim-plug: an existing plug.vim that "matches" the pin means
+  # nothing is downloaded, and the fake nvim accepts PlugInstall.
+  mkdir -p "$TEST_HOME/.local/share/nvim/site/autoload"
+  touch "$TEST_HOME/.local/share/nvim/site/autoload/plug.vim"
+  local sha
+  sha="$(sed -n "s/^VIM_PLUG_SHA256='\(.*\)'$/\1/p" "$REPO/install-pins.env")"
+  fake_command sha256sum "echo '$sha  -'"
+
+  run install_in_env /bin/zsh '' nvim
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'run ./install.sh bash (login shell: zsh), then open a new shell'
+}
+
+@test "a linked setting for the login shell only needs a new shell" {
+  echo portable >"$PROFILE"
+  fake_pinned_nvim
+
+  run install_in_env /bin/zsh '' nvim zsh
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'open a new shell to start the pinned Neovim'
+  assert_output_lacks './install.sh bash'
+}
+
+@test "a setting for another shell does not count for the login shell" {
+  echo portable >"$PROFILE"
+  fake_pinned_nvim
+
+  run install_in_env /bin/zsh '' nvim bash
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'run ./install.sh bash or ./install.sh zsh'
+}
+
+@test "no PATH advice when nvim and vi already start the pinned Neovim" {
+  echo portable >"$PROFILE"
+  fake_pinned_nvim
+
+  run install_in_env /bin/zsh "$TEST_HOME/.local/bin" nvim
+
+  [ "$status" -eq 0 ]
+  assert_output_lacks 'dotfiles install: PATH'
 }

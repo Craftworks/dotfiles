@@ -5,6 +5,8 @@
 set -euo pipefail
 
 PROFILE_FILE="${HOME}/.dotfiles-profile"
+# The caller's PATH, kept because the vim-plug step prepends to PATH.
+CALLER_PATH="$PATH"
 DOTFILES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 dotfiles_msg() {
@@ -409,6 +411,45 @@ dotfiles_apply_symlinks() {
   dotfiles_msg "dotfiles install: link — done (created=$created, already_correct=$unchanged, total=${#planned[@]})"
 }
 
+# After installing nvim: if the caller's PATH does not start the pinned binary
+# with both nvim and vi, says what to do. Only a linked bash / zsh setting puts
+# NVIM_LINK_DIR on PATH, and only the login shell's own setting counts.
+dotfiles_report_path() {
+  local profile="$1"
+  local target="${NVIM_INSTALL_DIR}/bin/nvim"
+  local login="${SHELL:-}"
+  local name found setting rc offered='' advice='' linked=0 reached=1
+
+  for name in nvim vi; do
+    found="$(PATH="$CALLER_PATH" command -v "$name" || true)"
+    [[ -n "$found" && "$found" -ef "$target" ]] || reached=0
+  done
+  [[ "$reached" -eq 0 ]] || return 0
+
+  login="${login##*/}"
+  for setting in bash zsh; do
+    dotfiles_has_word "$(dotfiles_profile_settings "$profile")" "$setting" || continue
+    offered="${offered:+$offered }$setting"
+    case "$login" in
+      bash | zsh) [[ "$login" == "$setting" ]] || continue ;;
+    esac
+    # The file of each setting that adds NVIM_LINK_DIR to PATH.
+    rc='.bashrc'
+    [[ "$setting" == bash ]] || rc='.zshenv'
+    [[ "$(dotfiles_link_state "${HOME}/${rc}" "${DOTFILES_ROOT}/${rc}")" != ok ]] || linked=1
+  done
+
+  if [[ "$linked" -eq 1 ]]; then
+    advice='open a new shell to start the pinned Neovim with nvim and vi'
+  else
+    for setting in $offered; do
+      advice="${advice:+$advice or }./install.sh $setting"
+    done
+    advice="nvim and vi do not start the pinned Neovim yet; run $advice (login shell: ${login:-unknown}), then open a new shell"
+  fi
+  dotfiles_msg "dotfiles install: PATH — $advice (for this shell only: export PATH=\"$NVIM_LINK_DIR:\$PATH\")"
+}
+
 # Prints the official tarball name for this machine, or fails with a reason.
 # macOS: uname -m reports x86_64 inside a Rosetta-translated shell on Apple
 # Silicon; sysctl.proc_translated=1 reveals that, and we pick arm64 so the
@@ -635,7 +676,7 @@ dotfiles_ensure_nvim() {
   dotfiles_nvim_link_binary || return 1
   dotfiles_nvim_remove_legacy_link
   dotfiles_vi_link || return 1
-  dotfiles_msg "dotfiles install: neovim — installed via official tarball $NVIM_VERSION: ${NVIM_LINK_DIR}/{nvim,vi} -> ${NVIM_INSTALL_DIR}/bin/nvim; PATH dir $NVIM_LINK_DIR (new shells pick it up via .bashrc; this shell: export PATH=\"$NVIM_LINK_DIR:\$PATH\")"
+  dotfiles_msg "dotfiles install: neovim — installed via official tarball $NVIM_VERSION: ${NVIM_LINK_DIR}/{nvim,vi} -> ${NVIM_INSTALL_DIR}/bin/nvim"
 }
 
 # Ensures plug.vim exists at VIM_PLUG_AUTOLOAD with the pinned checksum.
@@ -879,6 +920,9 @@ main() {
   dotfiles_msg "dotfiles install: step 5/5 vim-plug and Neovim plugins — done ($(( $(date +%s) - start_ts ))s)"
   if [[ "$os" == darwin || "$os" == linux ]]; then
     dotfiles_report_settings "$settings" "$plan"
+    if dotfiles_has_word "$settings" nvim; then
+      dotfiles_report_path "$profile"
+    fi
   fi
   dotfiles_msg "dotfiles install: complete — profile=$profile os=$os"
 }
