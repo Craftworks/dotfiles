@@ -1,6 +1,9 @@
 " Neovide-only settings. init.vim sources this file only when Neovim
 " runs inside Neovide (exists('g:neovide')); it is never read otherwise.
 
+lua vim.o.guifont = (vim.o.guifont == "" and "Menlo" or vim.o.guifont) .. ":h18"
+set linespace=3
+
 " Mouse and selection: give mouse input to Neovim so the trackpad
 " scrolls, and make a drag start Select mode, not Visual mode.
 set mouse=a

@@ -87,6 +87,7 @@ PORTABLE_DARWIN_DOTFILES='.bash_aliases
 .bash_profile
 .bashrc
 .bashrc-darwin
+.lscolors
 .zprofile
 .zshenv
 .zshrc'
@@ -96,6 +97,7 @@ PORTABLE_LINUX_DOTFILES='.bash_aliases
 .bash_profile
 .bashrc
 .bashrc-linux
+.lscolors
 .zprofile
 .zshenv
 .zshrc'
@@ -210,7 +212,7 @@ assert_portable_install() {
   run install_named zsh
 
   [ "$status" -eq 0 ]
-  diff <(printf '%s\n' .zprofile .zshenv .zshrc) <(home_links)
+  diff <(printf '%s\n' .lscolors .zprofile .zshenv .zshrc) <(home_links)
   diff <(echo portable) "$PROFILE"
   assert_output_contains 'installed settings: zsh'
   assert_output_contains 'ensure Neovim — skipped (nvim not named)'
@@ -225,7 +227,7 @@ assert_portable_install() {
 
   [ "$status" -eq 0 ]
   assert_output_contains 'installed settings: zsh nvim'
-  diff <(printf '%s\n' .config/nvim/init.vim .local/bin/nvim .local/bin/vi .zprofile .zshenv .zshrc) <(home_links)
+  diff <(printf '%s\n' .config/nvim/init.vim .local/bin/nvim .local/bin/vi .lscolors .zprofile .zshenv .zshrc) <(home_links)
 }
 
 @test "nvim on portable installs Neovim and init.vim without plugins" {
@@ -325,7 +327,7 @@ assert_portable_install() {
   [ "$status" -eq 0 ]
   assert_output_contains 'Select profile:'
   assert_output_contains 'installed settings: zsh'
-  diff <(printf '%s\n' .zprofile .zshenv .zshrc) <(home_links)
+  diff <(printf '%s\n' .lscolors .zprofile .zshenv .zshrc) <(home_links)
   diff <(echo portable) "$PROFILE"
 }
 
@@ -429,7 +431,7 @@ assert_portable_install() {
   run install_named zsh
 
   [ "$status" -eq 0 ]
-  diff <(printf '%s\n' .zprofile .zshenv .zshrc) <(home_links)
+  diff <(printf '%s\n' .lscolors .zprofile .zshenv .zshrc) <(home_links)
   diff <(echo 'my own bashrc') "$TEST_HOME/.bashrc"
 }
 

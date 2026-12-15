@@ -99,7 +99,7 @@ dotfiles_profile_settings() {
 dotfiles_setting_summary() {
   case "$1" in
     bash) printf '%s\n' 'bash startup and alias files (local: also git prompt and completion)' ;;
-    zsh) printf '%s\n' '.zshenv, .zprofile, .zshrc' ;;
+    zsh) printf '%s\n' '.zshenv, .zprofile, .zshrc, .lscolors' ;;
     screen) printf '%s\n' '.screenrc' ;;
     git) printf '%s\n' '.gitconfig' ;;
     nvim) printf '%s\n' 'pinned Neovim, nvim and vi links, init.vim (local, server: plugins)' ;;
@@ -259,7 +259,7 @@ dotfiles_plan_links() {
           files="$files .git-prompt.sh .git-completion.bash"
         fi
         ;;
-      zsh) files='.zshenv .zprofile .zshrc' ;;
+      zsh) files='.zshenv .zprofile .zshrc .lscolors' ;;
       screen) files='.screenrc' ;;
       git) files='.gitconfig' ;;
       nvim)
