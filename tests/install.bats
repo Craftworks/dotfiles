@@ -87,6 +87,7 @@ PORTABLE_DARWIN_DOTFILES='.bash_aliases
 .bash_profile
 .bashrc
 .bashrc-darwin
+.lscolors
 .zprofile
 .zshenv
 .zshrc'
@@ -96,6 +97,7 @@ PORTABLE_LINUX_DOTFILES='.bash_aliases
 .bash_profile
 .bashrc
 .bashrc-linux
+.lscolors
 .zprofile
 .zshenv
 .zshrc'
