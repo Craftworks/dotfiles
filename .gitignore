@@ -4,6 +4,7 @@
 *.rej
 *.orig
 *.sw?
+.DS_Store
 
 # 旧 vim-plug / 作業ツリー（リポ内に残っている場合）
 .vim/plugged
