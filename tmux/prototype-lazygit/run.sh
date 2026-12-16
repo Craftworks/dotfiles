@@ -6,15 +6,18 @@
 #   bash run.sh DIRECTORY  on a real repository (commits there are real)
 #   bash run.sh clean      end it and delete ~/.cache/tmux-prototype-68
 #
-# Nothing is installed: a pinned lazygit is downloaded into that cache directory
-# and checked against its sha256. tmux runs on a server of its own with a
-# temporary config, so ~/.tmux.conf and other sessions are not touched.
+# Nothing is installed: a pinned lazygit and a pinned Neogit (a Neovim plugin,
+# to compare with) are downloaded into that cache directory, checked against
+# their sha256 and commit hash. Neogit is added to Neovim only in its popup.
+# tmux runs on a server of its own with a temporary config, so ~/.tmux.conf and
+# other sessions are not touched.
 # The script is self-contained: copy it to a server and run it there.
 set -euo pipefail
 
 base="$HOME/.cache/tmux-prototype-68"
 sock=proto68
 version=0.68.0
+neogit_commit=d2e984a303db33cf8575201b6a96e29bf757bbcf
 
 die() { echo "prototype: $*" >&2; exit 1; }
 t() { tmux -u -L "$sock" -f "$base/tmux.conf" "$@"; }
@@ -55,6 +58,17 @@ fetch_lazygit() {
   tar -xzf "$tmp/lazygit.tar.gz" -C "$tmp" lazygit
   mv "$tmp/lazygit" "$base/bin/lazygit"
   rm -rf "$tmp"
+}
+
+fetch_neogit() {
+  [[ -f $base/neogit-$neogit_commit/plugin/neogit.lua ]] && return
+  local tmp
+  tmp=$(mktemp -d "$base/fetch.XXXXXX")
+  echo "prototype: downloading neogit ${neogit_commit:0:10}"
+  git -C "$tmp" init -q
+  git -C "$tmp" fetch -q --depth 1 https://github.com/NeogitOrg/neogit "$neogit_commit"
+  git -C "$tmp" checkout -q FETCH_HEAD
+  mv "$tmp" "$base/neogit-$neogit_commit"
 }
 
 # A small repository with the kinds of change a review meets: several hunks in
@@ -102,11 +116,20 @@ write_guide() {
   エディタ      e でそのファイルを開く
   履歴          4 でコミット一覧、enter で中身
 
--- 試すこと --
+== neogit も試す ==   C-b G で開き、q で閉じる (中身は nvim)
+
+  移動          j k、{ } で前後の hunk へ、? でキー一覧
+  差分を読む    ファイルの行で Tab を押すと、その場に開く
+  ステージ      s (ファイルや hunk の上で。V で行を選んでから s も)
+  戻す・破棄    u でステージを戻す、x で破棄
+  コミット      c c → メッセージ → Ctrl-c Ctrl-c (やめるのは Ctrl-c Ctrl-k)
+  ファイルを開く  Enter
+
+-- 試すこと (lazygit と neogit の両方で) --
   1. steps.sh の危ない変更 (step_55) を見つけ、それ以外の hunk だけステージする
   2. 残りを 2 つのコミットに分ける
   3. 危ない変更を破棄する
-  4. claude に何か直させて、C-b g で確認してコミットする
+  4. claude に何か直させて、C-b g か C-b G で確認してコミットする
   5. 普段のリポジトリでも見る: bash run.sh <ディレクトリ> (コミットは本物になる)
 
   work (C-b 4): 左上 nvim / 左下 シェル / 右 claude
@@ -129,6 +152,21 @@ disableStartupPopups: true
 os:
   editPreset: nvim
 EOF
+  # Neogit takes over the popup's Neovim, and q on its status screen closes both.
+  cat > "$base/neogit.lua" <<'EOF'
+vim.opt.runtimepath:prepend(vim.env.NEOGIT_DIR)
+vim.cmd("runtime plugin/neogit.lua")
+require("neogit").setup({ kind = "replace" })
+vim.api.nvim_create_autocmd("FileType", {
+  pattern = "NeogitStatus",
+  callback = function(ev)
+    vim.schedule(function()
+      vim.keymap.set("n", "q", "<cmd>qa<cr>", { buffer = ev.buf })
+    end)
+  end,
+})
+require("neogit").open()
+EOF
   cat > "$base/tmux.conf" <<'EOF'
 set -g history-limit 50000
 set -g base-index 1
@@ -140,7 +178,7 @@ set -gq allow-passthrough on
 set -sq extended-keys on
 set -asq terminal-features 'xterm*:extkeys:hyperlinks:RGB'
 set -g set-clipboard on
-set -g status-right ' C-b g: lazygit '
+set -g status-right ' C-b g: lazygit  C-b G: neogit '
 set-environment -g CLAUDE_CODE_TMUX_TRUECOLOR 1
 EOF
   if infocmp tmux-256color >/dev/null 2>&1; then
@@ -156,6 +194,16 @@ EOF
   } > "$base/popup.sh"
   printf 'bind g display-popup -E -w 95%% -h 95%% -d "#{pane_current_path}" "bash %q"\n' \
     "$base/popup.sh" >> "$base/tmux.conf"
+  {
+    echo '#!/usr/bin/env bash'
+    printf 'base=%q commit=%q\n' "$base" "$neogit_commit"
+    cat <<'EOF'
+NEOGIT_DIR="$base/neogit-$commit" NEOGIT_LUA="$base/neogit.lua" \
+  XDG_STATE_HOME="$base/nvim-state" exec nvim -c 'lua dofile(vim.env.NEOGIT_LUA)'
+EOF
+  } > "$base/neogit.sh"
+  printf 'bind G display-popup -E -w 95%% -h 95%% -d "#{pane_current_path}" "bash %q"\n' \
+    "$base/neogit.sh" >> "$base/tmux.conf"
 }
 
 window() { # name command
@@ -180,6 +228,7 @@ if [[ -n ${1:-} ]]; then
 fi
 mkdir -p "$base"
 fetch_lazygit
+fetch_neogit
 [[ -n $dir ]] || { make_practice; dir=$base/practice; }
 write_guide
 write_config
