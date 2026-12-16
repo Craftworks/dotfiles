@@ -53,6 +53,8 @@ require("nvim-tree").setup({
   filters = { git_ignored = false, custom = { "^\\.git$" } },
   update_focused_file = { enable = true },
   renderer = {
+    -- The directory's name only: the full path is cut off at this width.
+    root_folder_label = ":t",
     icons = { show = { file = icons, folder = icons }, glyphs = glyphs },
   },
 })
