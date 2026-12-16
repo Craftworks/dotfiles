@@ -742,13 +742,15 @@ dotfiles_plug_install() {
   fi
 
   start_ts=$(date +%s)
-  dotfiles_msg 'dotfiles install: vim-plug — running nvim --headless "+PlugInstall --sync" +qa'
+  # The bang moves an installed plugin to a changed commit pin; without it the
+  # plugin stays where it is.
+  dotfiles_msg 'dotfiles install: vim-plug — running nvim --headless "+PlugInstall! --sync" +qa'
   log="$(mktemp "${TMPDIR:-/tmp}/dotfiles-plug-install.XXXXXX")" || {
     dotfiles_msg 'dotfiles install: vim-plug — stopped: cannot create a log file'
     return 1
   }
   set +e
-  "$nvim_bin" --headless "+PlugInstall --sync" +qa >"$log" 2>&1
+  "$nvim_bin" --headless "+PlugInstall! --sync" +qa >"$log" 2>&1
   rc=$?
   set -e
   if [[ "$rc" -ne 0 ]]; then
@@ -758,22 +760,24 @@ dotfiles_plug_install() {
     return 1
   fi
   rm -f "$log"
-  dotfiles_msg "dotfiles install: vim-plug — PlugInstall pass finished ($(( $(date +%s) - start_ts ))s); verifying plugin directories"
+  dotfiles_msg "dotfiles install: vim-plug — PlugInstall pass finished ($(( $(date +%s) - start_ts ))s); checking plugin directories and pins"
 
   log="$(mktemp "${TMPDIR:-/tmp}/dotfiles-plug-verify.XXXXXX")" || {
     dotfiles_msg 'dotfiles install: vim-plug — stopped: cannot create a verify log file'
     return 1
   }
+  # +cq only runs when the check could not quit by itself, so a script that
+  # fails to load stops the run too.
+  local quote="'" check="${DOTFILES_ROOT}/nvim/check-plugins.vim"
   set +e
   "$nvim_bin" --headless \
-    '+let m = filter(keys(get(g:, "plugs", {})), "empty(g:plugs[v:val].dir) || !isdirectory(expand(g:plugs[v:val].dir))")' \
-    '+if len(m) > 0 | echohl ErrorMsg | echomsg "dotfiles install: missing plugins: ".join(m,", ") | cq 2 | endif' \
-    +qa \
+    "+execute 'source' fnameescape('${check//$quote/$quote$quote}')" \
+    +cq \
     >"$log" 2>&1
   rc=$?
   set -e
   if [[ "$rc" -ne 0 ]]; then
-    dotfiles_msg "dotfiles install: vim-plug — stopped: one or more plugins were not installed (nvim exit $rc); output:"
+    dotfiles_msg "dotfiles install: vim-plug — stopped: plugins are missing or not at their pinned commit (nvim exit $rc); output:"
     sed 's/^/  /' "$log" >&2 || cat "$log" >&2
     rm -f "$log"
     return 1

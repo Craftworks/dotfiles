@@ -38,6 +38,15 @@ fake_pinned_nvim() {
   chmod +x "$NVIM_BIN"
 }
 
+# A plug.vim that "matches" the pin, so the vim-plug step downloads nothing.
+fake_plug_vim() {
+  local sha
+  sha="$(sed -n "s/^VIM_PLUG_SHA256='\(.*\)'$/\1/p" "$REPO/install-pins.env")"
+  mkdir -p "$TEST_HOME/.local/share/nvim/site/autoload"
+  touch "$TEST_HOME/.local/share/nvim/site/autoload/plug.vim"
+  fake_command sha256sum "echo '$sha  -'"
+}
+
 # install_answering <profile> — env -i keeps the developer's HOME, XDG
 # directories and PATH out of the run.
 install_answering() {
@@ -480,13 +489,8 @@ install_in_env() {
   fake_os Linux
   echo server >"$PROFILE"
   fake_pinned_nvim
-  # server also runs vim-plug: an existing plug.vim that "matches" the pin means
-  # nothing is downloaded, and the fake nvim accepts PlugInstall.
-  mkdir -p "$TEST_HOME/.local/share/nvim/site/autoload"
-  touch "$TEST_HOME/.local/share/nvim/site/autoload/plug.vim"
-  local sha
-  sha="$(sed -n "s/^VIM_PLUG_SHA256='\(.*\)'$/\1/p" "$REPO/install-pins.env")"
-  fake_command sha256sum "echo '$sha  -'"
+  # server also runs vim-plug; the fake nvim accepts PlugInstall.
+  fake_plug_vim
 
   run install_in_env /bin/zsh '' nvim
 
@@ -523,4 +527,37 @@ install_in_env() {
 
   [ "$status" -eq 0 ]
   assert_output_lacks 'dotfiles install: PATH'
+}
+
+@test "server installs plugins with PlugInstall! so that a moved pin is applied" {
+  fake_os Linux
+  echo server >"$PROFILE"
+  fake_pinned_nvim
+  fake_plug_vim
+  printf '#!/bin/sh\nprintf "%%s\\n" "$@" >>"$HOME/nvim-args"\n' >"$NVIM_BIN"
+
+  run install_named nvim
+
+  [ "$status" -eq 0 ]
+  grep -qxF '+PlugInstall! --sync' "$TEST_HOME/nvim-args"
+}
+
+@test "a plugin check failure stops the run and shows the plugins it names" {
+  fake_os Linux
+  echo server >"$PROFILE"
+  fake_pinned_nvim
+  fake_plug_vim
+  # Stands in for Neovim running the check and finding a plugin off its pin.
+  cat >"$NVIM_BIN" <<'NVIM'
+#!/bin/sh
+case "$*" in
+  *check-plugins.vim*) echo 'not at pinned commit: some-plugin'; exit 2 ;;
+esac
+NVIM
+
+  run install_named nvim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'not at pinned commit: some-plugin'
+  assert_output_contains 'stopped at step 5/5'
 }

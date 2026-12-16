@@ -29,7 +29,7 @@
 - **GLOSSARY.md**: 用語。
 - **docs/agents/**: Matt Pocock ワークフローのスキル用設定（issue tracker、triage ラベル、用語・ADR の置き場の指定）。製品の事実、実装の契約、進捗は書かない。
 
-バージョンと sha256 の正本は `install-pins.env`、Neovim のプラグイン一覧の正本は `nvim/init.vim`。どの文書にも書き写さない。
+バージョンと sha256 の正本は `install-pins.env`、Neovim のプラグイン一覧とプラグインのピン（commit hash）の正本は `nvim/init.vim`。どの文書にも書き写さない。
 
 ## Agent skills
 
