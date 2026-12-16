@@ -43,7 +43,7 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 
 ## エディタ
 
-Neovim の設定は `nvim/init.vim` と、Neovide だけが読む `nvim/neovide.vim` です。インストーラは `init.vim` を `~/.config/nvim/init.vim`（Windows は `%LOCALAPPDATA%\nvim`）にリンクします。プラグインは `portable` 以外で vim-plug により入ります。ファイルツリー（nvim-tree.lua と nvim-web-devicons。commit を固定）もその 1 つで、`<Space>e` で開閉します。プラグインが入っていれば、保存時に lint します（その linter がマシンにある場合）。ターミナルの Neovim はマウスを使いません。ドラッグでの選択とコピーは、ターミナルの操作のままです。
+Neovim の設定は `nvim/init.vim` と、Neovide だけが読む `nvim/neovide.vim` です。インストーラは `init.vim` を `~/.config/nvim/init.vim`（Windows は `%LOCALAPPDATA%\nvim`）にリンクします。プラグインは `portable` 以外で vim-plug により入ります。ファイルツリー（nvim-tree.lua と nvim-web-devicons。commit を固定）もその 1 つです（下の節）。プラグインが入っていれば、保存時に lint します（その linter がマシンにある場合）。ターミナルの Neovim はマウスを使いません。ドラッグでの選択とコピーは、ターミナルの操作のままです。
 
 インストーラは Neovim の公式バイナリ（Windows は zip、macOS は Intel / Apple Silicon 別の tar.gz、Linux は x86_64 / arm64 の tar.gz）を取ってきます。macOS / Linux ではどのプロファイルでも、Homebrew やパッケージマネージャで入れた Neovim が既にあってもこちらを使います。Windows では Neovim が無いときだけ取ってきます。ダウンロードするもののバージョンとチェックサムは `install-pins.env` で固定しています。
 
@@ -54,6 +54,16 @@ macOS の `local` では、アイコン入りのフォント MesloLGS Nerd Font 
 GUI の Neovide は、macOS / Windows の `local` でインストール時に希望した場合だけ入ります。インストーラはまだ希望を尋ねません（[#6](https://github.com/Craftworks/dotfiles/issues/6)）。macOS では、`download-neovide.sh` で入れた Neovide は Finder から開いてもこのリポジトリの Neovim を使います。
 
 Neovide では、マウスを Neovim が受け取り（スクロールでき、ドラッグは Select モードになります）、アニメーションを切ります。フォントは MesloLGS Nerd Font Mono（無ければ Menlo）です。プラグインが入っていれば、IME で変換中の文字をカーソル位置に表示します。タブを開く、閉じる、保存、コピー、貼り付けには、macOS では ⌘、それ以外では主に Ctrl を使うキーを割り当てます。
+
+### ファイルツリー
+
+Neovim の左に約 25 桁で開き、ファイルを開いても残ります。`<Space>e`（Neovide は ⌘B も）で開閉し、開閉の状態は Neovim のタブ間で揃います。`nvim ディレクトリ` で起動したときは最初から開きます。タブの最後のファイルのウィンドウを `:q`（Neovide は ⌘W）で閉じると、ツリーも一緒に閉じます。
+
+キーは nvim-tree の既定です（`g?` で一覧）。作成、改名、削除（確認あり）もできます。dotfile と git が無視するファイルも表示し、`.git` は隠します。`I` で無視するファイル、`U` で `.git` の表示を切り替えます。編集中のファイルを追いかけ、`git checkout` などの外からの変更も反映します。
+
+git の状態は文字で表示します（`M` 変更、`S` ステージ済み、`U` 未追跡、`D` 削除、`R` 改名、`!` 衝突、`I` 無視）。削除したファイルは行が無く、親ディレクトリに印が付きます。
+
+ファイルとディレクトリのアイコンは、環境変数 `LC_HAS_NERD_FONT` が `1` なら表示し、`0` なら消します。未設定なら macOS の `local` だけ表示します。macOS の `local` のシェルは `1` を設定するので、`LC_*` を受け付ける SSH 先でもアイコンが出ます。
 
 ## GNU screen
 

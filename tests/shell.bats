@@ -1,0 +1,52 @@
+#!/usr/bin/env bats
+# Sources the shell settings in a new shell with a throwaway HOME; assertions
+# are on the environment the shell ends up with.
+
+setup() {
+  REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
+  TEST_HOME="$BATS_TEST_TMPDIR/home"
+  mkdir "$TEST_HOME"
+}
+
+# nerd_font_after <zsh|bash> [VAR=value...] — sources that shell's interactive
+# file and prints what LC_HAS_NERD_FONT is afterwards.
+nerd_font_after() {
+  local shell="$1" rc
+  shift
+  case "$shell" in
+    zsh) rc="$REPO/.zshrc" ;;
+    bash) rc="$REPO/.bashrc-darwin" ;;
+  esac
+  env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin "$@" "$(command -v "$shell")" -c \
+    'source "$0" >/dev/null 2>&1; printf "%s\n" "${LC_HAS_NERD_FONT-unset}"' "$rc"
+}
+
+# Plain [ ] throughout: on bash 3.2 a failing [[ ]] in the middle of a test
+# does not fail it.
+
+@test "macOS local shells set LC_HAS_NERD_FONT=1" {
+  [ "$(uname -s)" = Darwin ] || skip "the shells read the real OS"
+  echo local >"$TEST_HOME/.dotfiles-profile"
+
+  [ "$(nerd_font_after zsh)" = 1 ]
+  [ "$(nerd_font_after bash)" = 1 ]
+}
+
+@test "macOS local shells keep an LC_HAS_NERD_FONT that is already set" {
+  [ "$(uname -s)" = Darwin ] || skip "the shells read the real OS"
+  echo local >"$TEST_HOME/.dotfiles-profile"
+
+  [ "$(nerd_font_after zsh LC_HAS_NERD_FONT=0)" = 0 ]
+  [ "$(nerd_font_after bash LC_HAS_NERD_FONT=0)" = 0 ]
+}
+
+@test "shells outside the local profile leave LC_HAS_NERD_FONT unset" {
+  [ "$(uname -s)" = Darwin ] || skip "the shells read the real OS"
+  [ "$(nerd_font_after zsh)" = unset ]
+  [ "$(nerd_font_after bash)" = unset ]
+
+  echo portable >"$TEST_HOME/.dotfiles-profile"
+
+  [ "$(nerd_font_after zsh)" = unset ]
+  [ "$(nerd_font_after bash)" = unset ]
+}
