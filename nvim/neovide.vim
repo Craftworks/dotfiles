@@ -1,7 +1,9 @@
 " Neovide-only settings. init.vim sources this file only when Neovim
 " runs inside Neovide (exists('g:neovide')); it is never read otherwise.
 
-lua vim.o.guifont = (vim.o.guifont == "" and "Menlo" or vim.o.guifont) .. ":h18"
+" The installer's Nerd Font for the icons, else Menlo: Neovide skips a font it
+" cannot load. A guifont that is already set wins.
+lua vim.o.guifont = (vim.o.guifont == "" and "MesloLGS Nerd Font Mono,Menlo" or vim.o.guifont) .. ":h18"
 set linespace=3
 
 " Mouse and selection: give mouse input to Neovim so the trackpad

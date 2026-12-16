@@ -15,7 +15,7 @@ Craftworks の個人用 dotfiles です。自分の Mac / Windows / Linux サー
 | プロファイル | Linux | macOS | Windows |
 |--------------|-------|-------|---------|
 | `portable` | 最小限の shell 設定（bash / zsh）、Neovim（プラグインなし） | 同左 | PowerShell profile、Neovim（プラグインなし） |
-| `local` | shell 設定（bash / zsh）、screen、Neovim + プラグイン、Cursor 設定 | shell 設定（bash / zsh。brew / muse / Claude 関連を含む）、screen、Neovim + プラグイン、Neovide（任意）、Cursor 設定 | PowerShell profile、git、Neovim + プラグイン、Cursor 設定 |
+| `local` | shell 設定（bash / zsh）、screen、Neovim + プラグイン、Cursor 設定 | shell 設定（bash / zsh。brew / muse / Claude 関連を含む）、screen、Neovim + プラグイン、Nerd Font、Neovide（任意）、Cursor 設定 | PowerShell profile、git、Neovim + プラグイン、Cursor 設定 |
 | `server` | screen、最小限の bash、Neovim + プラグイン | 選べません | 選べません |
 
 選んだプロファイルは `~/.dotfiles-profile` に保存され、Neovim の設定もこれを読みます。
@@ -28,7 +28,7 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 |--------------|------|--------------|
 | `bash` | bash の起動ファイルとエイリアス（OS 別を含む）。`local` では git のプロンプトと補完も | すべて |
 | `zsh` | `.zshenv` / `.zprofile` / `.zshrc` / `.lscolors` | `portable`、`local` |
-| `nvim` | Neovim、`nvim` / `vi` コマンド、`init.vim`。`portable` 以外ではプラグインも | すべて |
+| `nvim` | Neovim、`nvim` / `vi` コマンド、`init.vim`。`portable` 以外ではプラグインも。macOS の `local` では Nerd Font も | すべて |
 | `screen` | `.screenrc` | `local`、`server` |
 | `git` | `.gitconfig` | `local` |
 | `cursor` | Cursor の設定とキーバインド（[まだ用意していません](https://github.com/Craftworks/dotfiles/issues/5)） | `local` |
@@ -47,11 +47,13 @@ Neovim の設定は `nvim/init.vim` と、Neovide だけが読む `nvim/neovide.
 
 インストーラは Neovim の公式バイナリ（Windows は zip、macOS は Intel / Apple Silicon 別の tar.gz、Linux は x86_64 / arm64 の tar.gz）を取ってきます。macOS / Linux ではどのプロファイルでも、Homebrew やパッケージマネージャで入れた Neovim が既にあってもこちらを使います。Windows では Neovim が無いときだけ取ってきます。ダウンロードするもののバージョンとチェックサムは `install-pins.env` で固定しています。
 
+macOS の `local` では、アイコン入りのフォント MesloLGS Nerd Font Mono（Regular / Bold / Italic / BoldItalic）も `~/Library/Fonts` に入ります。Terminal.app でアイコンが出ないときに手で実行するコマンドは、インストーラが表示します。
+
 どの OS でも `vi` でこの Neovim が起動します。Windows は未実装です（[#7](https://github.com/Craftworks/dotfiles/issues/7)）。
 
 GUI の Neovide は、macOS / Windows の `local` でインストール時に希望した場合だけ入ります。インストーラはまだ希望を尋ねません（[#6](https://github.com/Craftworks/dotfiles/issues/6)）。macOS では、`download-neovide.sh` で入れた Neovide は Finder から開いてもこのリポジトリの Neovim を使います。
 
-Neovide では、マウスを Neovim が受け取り（スクロールでき、ドラッグは Select モードになります）、アニメーションを切ります。プラグインが入っていれば、IME で変換中の文字をカーソル位置に表示します。タブを開く、閉じる、保存、コピー、貼り付けには、macOS では ⌘、それ以外では主に Ctrl を使うキーを割り当てます。
+Neovide では、マウスを Neovim が受け取り（スクロールでき、ドラッグは Select モードになります）、アニメーションを切ります。フォントは MesloLGS Nerd Font Mono（無ければ Menlo）です。プラグインが入っていれば、IME で変換中の文字をカーソル位置に表示します。タブを開く、閉じる、保存、コピー、貼り付けには、macOS では ⌘、それ以外では主に Ctrl を使うキーを割り当てます。
 
 ### ファイルツリー
 
