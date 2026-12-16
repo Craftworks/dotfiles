@@ -140,6 +140,9 @@ augroup END
 " colorscheme resets highlights, so it runs before WhitespaceEOL is defined.
 if s:plugins_ready
   colorscheme molokai
+  " molokai colours the tab line for GUI colours only, so that with 256 colours
+  " the current tab looks like the others. Give it a background of its own.
+  highlight TabLineSel ctermfg=233 ctermbg=81 cterm=bold guifg=#1b1d1e guibg=#66d9ef gui=bold
 endif
 
 highlight WhitespaceEOL ctermbg=red guibg=red

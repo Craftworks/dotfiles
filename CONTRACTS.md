@@ -132,5 +132,6 @@
 - Neovide 専用のプラグインも、`g:neovide` で絞らずに列挙する。インストーラの headless な PlugInstall には `g:neovide` が無い。
 - 外部コマンドを呼ぶ `!` マップは `g:dotfiles_profile` や `has('unix')` でガードする。
 - コマンドを実行するマップに素の矢印キーを使わない。`mouse=` では、ターミナルがスクロールを矢印キーとして送ることがある。
+- タブ行の現在のタブ（`TabLineSel`）は、256 色の端末でも GUI の色でも、背景色で他のタブと区別できるようにする。`molokai` はタブ行に GUI の色しか定義しないので、`colorscheme molokai` の直後に上書きする。`molokai` を読まない場合（`portable`、プラグインの無い Vim）は、エディタの既定のままにする。
 - lint は ALE に任せ、保存時だけ走らせる。`perl -c` はファイル内のコードを実行するので、開いただけでは走らせない。
 - CloudFormation テンプレートはファイル名でなく中身で判定する。YAML の最上位に `AWSTemplateFormatVersion` / `Resources` / `Transform` のいずれかがあるもの（JSON は対象外）。`cfn-lint` が無いマシンでは判定しない。
