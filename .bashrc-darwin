@@ -46,3 +46,10 @@ if [ "${PRODUCT_VERSION:0:4}" = "10.6" ]; then
         . ~/.bashrc-snowleopard
     fi
 fi
+
+# Icons in Neovim's file tree (nvim/tree.lua). macOS local has the Nerd Font;
+# the LC_ prefix lets ssh carry the value to other hosts (docs/adr/0004).
+# A value already set wins. This file is also linked on portable.
+if [ -r "$HOME/.dotfiles-profile" ] && [ "$(<"$HOME/.dotfiles-profile")" = local ]; then
+    export LC_HAS_NERD_FONT="${LC_HAS_NERD_FONT:-1}"
+fi

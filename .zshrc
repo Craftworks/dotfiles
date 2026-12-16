@@ -90,6 +90,13 @@ _dotfiles_prompt() {
 }
 add-zsh-hook precmd _dotfiles_prompt
 
+# Icons in Neovim's file tree (nvim/tree.lua). macOS local has the Nerd Font;
+# the LC_ prefix lets ssh carry the value to other hosts (docs/adr/0004).
+# A value already set wins.
+if [[ $OSTYPE == darwin* && -r $HOME/.dotfiles-profile && $(<$HOME/.dotfiles-profile) == local ]]; then
+  export LC_HAS_NERD_FONT=${LC_HAS_NERD_FONT:-1}
+fi
+
 # Machine-specific overrides (not in the repo).
 if [[ -r ${ZDOTDIR:-$HOME}/.zshrc-local ]]; then
   source "${ZDOTDIR:-$HOME}/.zshrc-local"

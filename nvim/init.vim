@@ -156,9 +156,9 @@ augroup vimrc-auto-mkdir  " {{{
 augroup END  " }}}
 
 
+" The file explorer's settings are in tree.lua, next to the real init.vim.
 if s:plugins_ready && has('nvim')
-  lua require('nvim-tree').setup()
-  nnoremap <silent> <Space>e :<C-u>NvimTreeToggle<CR>
+  execute 'source' fnameescape(fnamemodify(resolve(expand('<sfile>:p')), ':h') . '/tree.lua')
 endif
 
 if s:plugins_ready

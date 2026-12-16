@@ -16,6 +16,8 @@
 - `install.sh` は別プロセスで一時の `HOME` を相手に実行し、終了ステータス、メッセージ、できたリンクとプロファイルファイルで確かめる。内部の関数は呼ばない。
 - ネットワーク、開発者の `HOME`、XDG ディレクトリ、`PATH` を持ち込まない。
 - vim-plug の取得、PlugInstall、`nvim/check-plugins.vim` はダウンロードと本物の Neovim が要るので手で確かめる。`bats` は偽の `plug.vim` と `nvim` で通す。
+- ファイルツリーの挙動（`nvim/tree.lua`）も、ピンした Neovim とプラグインが要るので手で確かめる。
+- シェルの起動ファイルが決める環境変数は、一時の `HOME` を相手に読み込ませて確かめる（`tests/shell.bats`）。
 - `download-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
 
 ### プロファイルファイル
@@ -70,6 +72,24 @@
 - `$PROFILE.CurrentUserAllHosts` に `powershell/profile.ps1` を dot-source する 1 行を追記する。
 - 実行ポリシーは変更せず、読めない場合は警告と解除コマンドを出す。
 
+### ファイルツリー（`nvim/tree.lua`）
+
+- netrw は無効にする。起動時にツリーを開くのは、Neovim にディレクトリを渡したときだけ。そのディレクトリをカレントにし、空の編集ウィンドウの横に開く。
+- 開閉の状態は Neovim のタブ間で揃える。ツリーのウィンドウを `:q` で閉じても、全タブで閉じる。
+- タブの最後のファイルのウィンドウ（フローティングでなく `buftype` が空のもの。ツリー、help、quickfix、ターミナルは数えない）を quit するときは、そのタブのツリーだけを閉じてから Neovim に処理させる。quit が拒否されたか取り消されたら、ツリーを戻す。これは `QuitPre` で行うので、閉じるキーは `:close` でなく `:quit` 系にする（Neovide の ⌘W / Ctrl+F4 は `:confirm quit`）。
+- キーは nvim-tree の既定のまま。リポの `<C-k><C-k>` がツリー内でも効くように、ツリーの `<C-k>`（info）は `nowait` を外す。
+- dotfile と git が無視するファイルは表示し、`.git` は隠す。
+- git の状態は文字（`M` 変更、`S` ステージ済み、`U` 未追跡、`D` 削除、`R` 改名、`!` 衝突、`I` 無視）で出す。`termguicolors` は強制しない。
+
+### `LC_HAS_NERD_FONT`
+
+ファイルツリーのアイコンを切り替える（[ADR-0004](docs/adr/0004-nerd-font-variable-lc-prefix.md)）。
+
+- **読む側（Neovim）**: `1` はアイコンを出す。未設定か空なら、macOS の `local` だけ出す（Finder から開いた Neovide はシェルの変数を受け取らない）。それ以外の値は出さない。
+- 出さないときは、ディレクトリの矢印を `▸` / `▾` にし、Nerd Font の字形はどこにも使わない。
+- **設定する側（シェル）**: macOS の `local` の対話シェルが `1` を export する。値が空でなく設定済みなら変えない。zsh は `.zshrc`（`~/.zshrc-local` を読む前）、bash は `.bashrc-darwin`。どちらも `portable` でもリンクされるので、プロファイルファイルを読んで判定する。
+- インストーラは `sshd` の設定を変えない。
+
 ### Neovide
 
 `download-neovide.sh` は、DMG の checksum 確認の後、マウントの前に、Neovide の設定の `neovim-bin` を固定版の Neovim にする。マウントで止まっても設定は残る。
@@ -93,7 +113,7 @@
 ### `nvim/init.vim`
 
 - `portable` ではプラグインを読まない。`vim -N -u` でも読める（Vim 8.0.1630 以降）。別の vimrc は作らない。
-- Lua のプラグイン（ファイルツリー）は、`Plug` の列挙も設定も `has('nvim')` の中に置く。Vim に Lua を実行させない。
+- Lua のプラグイン（ファイルツリー）は、`Plug` の列挙も設定も `has('nvim')` の中に置く。Vim に Lua を実行させない。設定は `nvim/tree.lua` に置き、`neovide.vim` と同じくリンクせず、`init.vim` の実体と同じディレクトリから読む。
 - Neovide 専用の設定は `nvim/neovide.vim` に置き、`g:neovide` があるときだけ読む。`neovide.vim` はリンクせず、`init.vim` の実体と同じディレクトリから読む。
 - Neovide 専用のプラグインも、`g:neovide` で絞らずに列挙する。インストーラの headless な PlugInstall には `g:neovide` が無い。
 - 外部コマンドを呼ぶ `!` マップは `g:dotfiles_profile` や `has('unix')` でガードする。
