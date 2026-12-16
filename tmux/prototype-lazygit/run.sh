@@ -109,7 +109,10 @@ write_guide() {
   4. claude に何か直させて、C-b g で確認してコミットする
   5. 普段のリポジトリでも見る: bash run.sh <ディレクトリ> (コミットは本物になる)
 
-  ウィンドウ: C-b 1〜3   切り離し: C-b d   後片付け: bash run.sh clean
+  work (C-b 4): 左上 nvim / 左下 シェル / 右 claude
+  ペイン: クリックか C-b 矢印で移動、C-b z で最大化 (もう一度で戻る)
+
+  ウィンドウ: C-b 1〜4   切り離し: C-b d   後片付け: bash run.sh clean
 EOF
 }
 
@@ -160,6 +163,16 @@ window() { # name command
   t send-keys -t "proto:$1" "$2" Enter
 }
 
+# nvim top left, a shell below it, claude on the right.
+work_window() {
+  local nvim_pane claude_pane
+  nvim_pane=$(t new-window -d -P -F '#{pane_id}' -t proto: -n work -c "$dir")
+  claude_pane=$(t split-window -d -h -l 50% -P -F '#{pane_id}' -t "$nvim_pane" -c "$dir")
+  t split-window -d -v -l 30% -t "$nvim_pane" -c "$dir"
+  t send-keys -t "$nvim_pane" 'nvim .' Enter
+  t send-keys -t "$claude_pane" "${PROTO_CLAUDE-claude}" Enter
+}
+
 dir=
 if [[ -n ${1:-} ]]; then
   dir=$(cd "$1" && pwd) || die "no such directory: $1"
@@ -185,4 +198,6 @@ if ! t has-session -t proto 2>/dev/null; then
 else
   t source-file "$base/tmux.conf"
 fi
+# Also added to a session that was started before this window existed.
+t list-windows -t proto -F '#{window_name}' | grep -qx work || work_window
 exec tmux -u -L "$sock" -f "$base/tmux.conf" attach -t proto
