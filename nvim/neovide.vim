@@ -2,8 +2,9 @@
 " runs inside Neovide (exists('g:neovide')); it is never read otherwise.
 
 " The installer's Nerd Font for the icons, else Menlo: Neovide skips a font it
-" cannot load. A guifont that is already set wins.
-lua vim.o.guifont = (vim.o.guifont == "" and "MesloLGS Nerd Font Mono,Menlo" or vim.o.guifont) .. ":h18"
+" cannot load. A guifont that is already set wins. Neovim's default is not
+" empty, so ask whether anything has set it.
+lua vim.o.guifont = (vim.api.nvim_get_option_info2("guifont", {}).was_set and vim.o.guifont or "MesloLGS Nerd Font Mono,Menlo") .. ":h18"
 set linespace=3
 
 " Mouse and selection: give mouse input to Neovim so the trackpad

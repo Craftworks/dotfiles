@@ -122,7 +122,7 @@
 
 - 書き込みは同じディレクトリの一時ファイルから rename し、中断しても元の内容が残る。
 
-`nvim/neovide.vim` の `guifont` は、未設定なら MesloLGS Nerd Font Mono を先頭、Menlo を代わりにする。利用者が設定済みのフォントはそれより優先する。
+`nvim/neovide.vim` の `guifont` は、未設定なら MesloLGS Nerd Font Mono を先頭、Menlo を代わりにする。利用者が設定済みのフォントはそれより優先する。Neovim の `guifont` には空でない既定値があるので、未設定かどうかは値でなく `was_set` で判定する。
 
 ### `nvim/init.vim`
 
