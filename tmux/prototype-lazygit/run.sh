@@ -122,6 +122,9 @@ update:
 git:
   autoFetch: false
 disableStartupPopups: true
+# With no editor configured, lazygit runs vim, not git's default vi.
+os:
+  editPreset: nvim
 EOF
   cat > "$base/tmux.conf" <<'EOF'
 set -g history-limit 50000
