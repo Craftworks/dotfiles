@@ -26,8 +26,11 @@ if has('mac')
   " use freely, so mirror the usual Mac shortcuts.
   " ⌘T: new tab (<C-u> is Ctrl+U: clears any count typed before)
   nnoremap <D-t> :<C-u>tabnew<Return>
-  " ⌘B: open or close the file explorer, as <Space>e does (tree.lua)
-  nmap <D-b> <Space>e
+  " ⌘B: open or close the file explorer, as <Space>e does. Only where
+  " tree.lua, sourced before this file, has defined that map.
+  if !empty(maparg('<Space>e', 'n'))
+    nmap <D-b> <Space>e
+  endif
   " ⌘W: close window or tab, and quit Neovide on the last one, asking about
   " unsaved changes. A quit, not :close, so that tree.lua sees it.
   nnoremap <silent> <D-w> :<C-u>confirm quit<Return>

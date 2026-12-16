@@ -13,6 +13,10 @@ dotfiles_msg() {
   printf '%s\n' "$*" >&2
 }
 
+# MesloLGS Nerd Font Mono (macOS local): these four faces of Meslo.tar.xz, each
+# pinned as MESLO_SHA256_<style>.
+NERD_FONT_STYLES='Regular Bold Italic BoldItalic'
+
 # Loads install-pins.env (shared with Install-Dotfiles.ps1; format contract
 # is in that file). Only KEY='value' lines are accepted and nothing is
 # executed, so both installers read exactly the same values.
@@ -35,8 +39,8 @@ dotfiles_load_pins() {
   done <"$file"
   for key in NVIM_VERSION NVIM_SHA256_macos_arm64 NVIM_SHA256_macos_x86_64 \
     NVIM_SHA256_linux_arm64 NVIM_SHA256_linux_x86_64 VIM_PLUG_COMMIT VIM_PLUG_SHA256 \
-    NERD_FONTS_VERSION NERD_FONTS_MESLO_SHA256 MESLO_SHA256_Regular MESLO_SHA256_Bold \
-    MESLO_SHA256_Italic MESLO_SHA256_BoldItalic; do
+    NERD_FONTS_VERSION NERD_FONTS_MESLO_SHA256 \
+    MESLO_SHA256_${NERD_FONT_STYLES// / MESLO_SHA256_}; do
     key="PIN_${key}"
     if [[ -z "${!key:-}" ]]; then
       dotfiles_msg "dotfiles install: stopped — $file has no value for ${key#PIN_}"
@@ -58,11 +62,8 @@ NVIM_RELEASE_URL="https://github.com/neovim/neovim/releases/download/${NVIM_VERS
 NVIM_INSTALL_DIR="${HOME}/.local/nvim/${NVIM_VERSION}"
 NVIM_LINK_DIR="${HOME}/.local/bin"
 
-# MesloLGS Nerd Font Mono (macOS local): these four faces of Meslo.tar.xz, each
-# pinned as MESLO_SHA256_<style>.
 NERD_FONT_URL="https://github.com/ryanoasis/nerd-fonts/releases/download/${PIN_NERD_FONTS_VERSION}/Meslo.tar.xz"
 NERD_FONT_DIR="${HOME}/Library/Fonts"
-NERD_FONT_STYLES='Regular Bold Italic BoldItalic'
 
 # nvim-macos-arm64.tar.gz -> PIN_NVIM_SHA256_macos_arm64
 dotfiles_nvim_asset_sha256() {

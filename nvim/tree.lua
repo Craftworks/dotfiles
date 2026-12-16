@@ -75,7 +75,7 @@ vim.api.nvim_create_autocmd("VimEnter", {
     vim.cmd.cd(vim.fn.fnameescape(dir))
     vim.cmd.enew()
     vim.api.nvim_buf_delete(dir_buf, {})
-    require("nvim-tree.api").tree.open()
+    api.tree.open()
     vim.cmd.wincmd("p")
   end,
 })
