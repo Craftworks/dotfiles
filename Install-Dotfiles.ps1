@@ -330,22 +330,21 @@ function Install-VimPlug([string]$NvimExe, $Dirs, $Pins) {
     }
 
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    Write-Step 'vim-plug - running nvim --headless "+PlugInstall --sync" +qa'
-    $run = Invoke-Native $NvimExe @('--headless', '+PlugInstall --sync', '+qa')
+    # The bang moves an installed plugin to a changed commit pin; without it
+    # the plugin stays where it is.
+    Write-Step 'vim-plug - running nvim --headless "+PlugInstall! --sync" +qa'
+    $run = Invoke-Native $NvimExe @('--headless', '+PlugInstall! --sync', '+qa')
     if ($run.Code -ne 0) {
         throw "vim-plug - PlugInstall failed (nvim exit $($run.Code)); output:`n  $($run.Output -join "`n  ")"
     }
-    Write-Step "vim-plug - PlugInstall pass finished ($(Get-Elapsed $watch)); verifying plugin directories"
+    Write-Step "vim-plug - PlugInstall pass finished ($(Get-Elapsed $watch)); checking plugin directories and pins"
 
-    # nvim exits 0 even when a clone fails, so check every g:plugs dir.
     # Single quotes only: Windows PowerShell mangles " in native arguments.
-    $verify = Invoke-Native $NvimExe @(
-        '--headless',
-        "+let m = filter(keys(get(g:, 'plugs', {})), 'empty(g:plugs[v:val].dir) || !isdirectory(expand(g:plugs[v:val].dir))')",
-        "+if len(m) > 0 | echomsg 'dotfiles install: missing plugins: ' . join(m, ', ') | cquit 2 | endif",
-        '+qa')
+    # +cq only runs when the check could not quit by itself.
+    $check = ((Join-Path $DotfilesRoot 'nvim\check-plugins.vim') -replace '\\', '/') -replace "'", "''"
+    $verify = Invoke-Native $NvimExe @('--headless', "+execute 'source' fnameescape('$check')", '+cq')
     if ($verify.Code -ne 0) {
-        throw "vim-plug - one or more plugins were not installed (nvim exit $($verify.Code)); output:`n  $($verify.Output -join "`n  ")"
+        throw "vim-plug - plugins are missing or not at their pinned commit (nvim exit $($verify.Code)); output:`n  $($verify.Output -join "`n  ")"
     }
     Write-Step "vim-plug - PlugInstall verified ($(Get-Elapsed $watch) total)"
 }

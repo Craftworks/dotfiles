@@ -34,6 +34,14 @@ if g:dotfiles_profile !=# 'portable'
     " Shows IME composing text in Neovide. Keep it outside exists('g:neovide'):
     " the installer's headless PlugInstall must see it. Inert elsewhere.
     Plug 'sevenc-nanashi/neov-ime.nvim'
+    " File explorer, Lua: Vim must not load it. Pinned by commit; the comment
+    " names the release. The installers apply a changed pin with PlugInstall!.
+    if has('nvim')
+      " nvim-tree-v1.20.0
+      Plug 'nvim-tree/nvim-tree.lua', { 'commit': 'd0b8d652d3a776a29b09f9c14f87717e455c52f6' }
+      " v0.100
+      Plug 'nvim-tree/nvim-web-devicons', { 'commit': '5b9067899ee6a2538891573500e8fd6ff008440f' }
+    endif
     call plug#end()
 
     let s:plugins_missing = filter(keys(g:plugs), '!isdirectory(g:plugs[v:val].dir)')
@@ -147,6 +155,11 @@ augroup vimrc-auto-mkdir  " {{{
   endfunction  " }}}
 augroup END  " }}}
 
+
+if s:plugins_ready && has('nvim')
+  lua require('nvim-tree').setup()
+  nnoremap <silent> <Space>e :<C-u>NvimTreeToggle<CR>
+endif
 
 if s:plugins_ready
   " ALE lints on save only and skips linters that are not installed.

@@ -15,7 +15,7 @@
 - 全テストはリポ直下の `bats tests` で走る。bats-core は開発時だけの依存で、インストーラの実行には要らない。
 - `install.sh` は別プロセスで一時の `HOME` を相手に実行し、終了ステータス、メッセージ、できたリンクとプロファイルファイルで確かめる。内部の関数は呼ばない。
 - ネットワーク、開発者の `HOME`、XDG ディレクトリ、`PATH` を持ち込まない。
-- vim-plug と PlugInstall（`local` / `server`）はダウンロードが要るので手で確かめる。
+- vim-plug の取得、PlugInstall、`nvim/check-plugins.vim` はダウンロードと本物の Neovim が要るので手で確かめる。`bats` は偽の `plug.vim` と `nvim` で通す。
 - `download-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
 
 ### プロファイルファイル
@@ -36,6 +36,7 @@
 
 - `install-pins.env` は `KEY='value'` 行のみ。両インストーラとも評価せずに読み、値をスクリプトに複製しない。
 - `latest` やブランチ追従はしない。
+- Neovim プラグインのピンは `install-pins.env` でなく `nvim/init.vim` の `Plug` 行に置く。40 桁の commit hash を指定し（タグは動かせる）、タグ名はコメントに書く。
 
 ### Neovim のブートストラップ
 
@@ -50,8 +51,8 @@
 `local` / `server` だけで、次の順に実行する。
 
 1. `init.vim` のリンク後に、`plug.vim` を `stdpath('data')/site/autoload/` に置く。checksum が合わなければ上書きする。
-2. `nvim --headless "+PlugInstall --sync" +qa`
-3. `g:plugs` の各ディレクトリの存在を確認する（Neovim は clone 失敗でも 0 を返し得る）。
+2. `nvim --headless "+PlugInstall! --sync" +qa`。`!` が無いと、ピンを変えてもインストール済みのプラグインは動かない。
+3. headless の Neovim で `nvim/check-plugins.vim` を読み、`g:plugs` の各ディレクトリがあり、ピンのあるプラグインの HEAD がピンと同じことを確かめる（clone やピンへの移動に失敗しても PlugInstall は 0 を返し得る）。違うプラグインは名前を表示する。プラグイン内のローカルの変更は捨てない。
 4. どこかで失敗したら非ゼロで終了し、再実行できることを表示する。
 
 ### zsh
@@ -92,6 +93,7 @@
 ### `nvim/init.vim`
 
 - `portable` ではプラグインを読まない。`vim -N -u` でも読める（Vim 8.0.1630 以降）。別の vimrc は作らない。
+- Lua のプラグイン（ファイルツリー）は、`Plug` の列挙も設定も `has('nvim')` の中に置く。Vim に Lua を実行させない。
 - Neovide 専用の設定は `nvim/neovide.vim` に置き、`g:neovide` があるときだけ読む。`neovide.vim` はリンクせず、`init.vim` の実体と同じディレクトリから読む。
 - Neovide 専用のプラグインも、`g:neovide` で絞らずに列挙する。インストーラの headless な PlugInstall には `g:neovide` が無い。
 - 外部コマンドを呼ぶ `!` マップは `g:dotfiles_profile` や `has('unix')` でガードする。
