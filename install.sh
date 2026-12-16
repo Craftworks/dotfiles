@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Profile selection, Neovim bootstrap, ~/.dotfiles-profile, home → repo
-# symlinks, and vim-plug / PlugInstall (Unix), for all settings or the named
-# ones. Run with --help for the command line.
+# symlinks, vim-plug / PlugInstall (Unix) and the Nerd Font (macOS local), for
+# all settings or the named ones. Run with --help for the command line.
 set -euo pipefail
 
 PROFILE_FILE="${HOME}/.dotfiles-profile"
@@ -34,7 +34,9 @@ dotfiles_load_pins() {
     printf -v "PIN_${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}"
   done <"$file"
   for key in NVIM_VERSION NVIM_SHA256_macos_arm64 NVIM_SHA256_macos_x86_64 \
-    NVIM_SHA256_linux_arm64 NVIM_SHA256_linux_x86_64 VIM_PLUG_COMMIT VIM_PLUG_SHA256; do
+    NVIM_SHA256_linux_arm64 NVIM_SHA256_linux_x86_64 VIM_PLUG_COMMIT VIM_PLUG_SHA256 \
+    NERD_FONTS_VERSION NERD_FONTS_MESLO_SHA256 MESLO_SHA256_Regular MESLO_SHA256_Bold \
+    MESLO_SHA256_Italic MESLO_SHA256_BoldItalic; do
     key="PIN_${key}"
     if [[ -z "${!key:-}" ]]; then
       dotfiles_msg "dotfiles install: stopped — $file has no value for ${key#PIN_}"
@@ -55,6 +57,12 @@ NVIM_RELEASE_URL="https://github.com/neovim/neovim/releases/download/${NVIM_VERS
 # bin/nvim. ~/.local/bin is put on PATH by .bashrc when it exists (XDG).
 NVIM_INSTALL_DIR="${HOME}/.local/nvim/${NVIM_VERSION}"
 NVIM_LINK_DIR="${HOME}/.local/bin"
+
+# MesloLGS Nerd Font Mono (macOS local): these four faces of Meslo.tar.xz, each
+# pinned as MESLO_SHA256_<style>.
+NERD_FONT_URL="https://github.com/ryanoasis/nerd-fonts/releases/download/${PIN_NERD_FONTS_VERSION}/Meslo.tar.xz"
+NERD_FONT_DIR="${HOME}/Library/Fonts"
+NERD_FONT_STYLES='Regular Bold Italic BoldItalic'
 
 # nvim-macos-arm64.tar.gz -> PIN_NVIM_SHA256_macos_arm64
 dotfiles_nvim_asset_sha256() {
@@ -102,7 +110,7 @@ dotfiles_setting_summary() {
     zsh) printf '%s\n' '.zshenv, .zprofile, .zshrc, .lscolors' ;;
     screen) printf '%s\n' '.screenrc' ;;
     git) printf '%s\n' '.gitconfig' ;;
-    nvim) printf '%s\n' 'pinned Neovim, nvim and vi links, init.vim (local, server: plugins)' ;;
+    nvim) printf '%s\n' 'pinned Neovim, nvim and vi links, init.vim (local, server: plugins; macOS local: Nerd Font)' ;;
     cursor)
       # The OS only picks the destination, so any Unix one tells whether
       # there is anything to link.
@@ -804,6 +812,99 @@ dotfiles_ensure_vim_plugins() {
   esac
 }
 
+dotfiles_font_file() {
+  printf 'MesloLGSNerdFontMono-%s.ttf\n' "$1"
+}
+
+dotfiles_font_sha256() {
+  local key="PIN_MESLO_SHA256_$1"
+  printf '%s\n' "${!key}"
+}
+
+# Makes the four files in NERD_FONT_DIR match their pins. Nothing is downloaded
+# when they already do; otherwise no file is moved into place until the archive
+# and all four unpacked files are verified. A move cut short is repaired by the
+# next run. Ends with the command for Terminal.app, which is never run here and
+# whose settings are neither read nor changed.
+# Runs in a subshell so the EXIT trap removes the work dir on every path.
+dotfiles_ensure_font() (
+  stale=''
+  for style in $NERD_FONT_STYLES; do
+    file="$(dotfiles_font_file "$style")"
+    dest="$NERD_FONT_DIR/$file"
+    # A directory there would take the new file inside it instead.
+    if [[ -e "$dest" && ! -f "$dest" ]]; then
+      dotfiles_msg "dotfiles install: font — stopped: $dest exists and is not a file; move it away and re-run"
+      exit 1
+    fi
+    if [[ -f "$dest" ]]; then
+      if ! actual="$(dotfiles_sha256 "$dest")"; then
+        dotfiles_msg "dotfiles install: font — stopped: cannot read $dest to check it (see the error above); fix its permissions or move it away, and re-run"
+        exit 1
+      fi
+      [[ "$actual" != "$(dotfiles_font_sha256 "$style")" ]] || continue
+      dotfiles_msg "dotfiles install: font — $file differs from the pin; replacing it"
+    else
+      dotfiles_msg "dotfiles install: font — $file is missing; installing it"
+    fi
+    stale="${stale:+$stale }$style"
+  done
+
+  if [[ -n "$stale" ]]; then
+    if ! work="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-font.XXXXXX")"; then
+      dotfiles_msg "dotfiles install: font — stopped: cannot create a work directory under ${TMPDIR:-/tmp}"
+      exit 1
+    fi
+    # shellcheck disable=SC2064
+    trap "rm -rf '$work'" EXIT
+    archive="$work/Meslo.tar.xz"
+
+    start_ts=$(date +%s)
+    dotfiles_msg "dotfiles install: font — downloading $NERD_FONT_URL"
+    dotfiles_download "$NERD_FONT_URL" "$archive" || exit 1
+    actual="$(dotfiles_sha256 "$archive")" || exit 1
+    if [[ "$actual" != "$PIN_NERD_FONTS_MESLO_SHA256" ]]; then
+      dotfiles_msg "dotfiles install: font — stopped: sha256 mismatch for Meslo.tar.xz (expected $PIN_NERD_FONTS_MESLO_SHA256, got $actual); nothing was placed in $NERD_FONT_DIR"
+      exit 1
+    fi
+
+    files=()
+    for style in $NERD_FONT_STYLES; do
+      files+=("$(dotfiles_font_file "$style")")
+    done
+    if ! mkdir "$work/unpacked" ||
+      ! tar -xJf "$archive" -C "$work/unpacked" "${files[@]}"; then
+      dotfiles_msg "dotfiles install: font — stopped: could not unpack Meslo.tar.xz (see the error above; tar needs xz support); nothing was placed in $NERD_FONT_DIR"
+      exit 1
+    fi
+    for style in $NERD_FONT_STYLES; do
+      file="$(dotfiles_font_file "$style")"
+      actual="$(dotfiles_sha256 "$work/unpacked/$file")" || exit 1
+      if [[ "$actual" != "$(dotfiles_font_sha256 "$style")" ]]; then
+        dotfiles_msg "dotfiles install: font — stopped: sha256 mismatch for $file (expected $(dotfiles_font_sha256 "$style"), got $actual); nothing was placed in $NERD_FONT_DIR"
+        exit 1
+      fi
+    done
+
+    if ! mkdir -p "$NERD_FONT_DIR"; then
+      dotfiles_msg "dotfiles install: font — stopped: cannot create $NERD_FONT_DIR (see the error above)"
+      exit 1
+    fi
+    for style in $stale; do
+      file="$(dotfiles_font_file "$style")"
+      if ! mv -f "$work/unpacked/$file" "$NERD_FONT_DIR/$file"; then
+        dotfiles_msg "dotfiles install: font — stopped: could not move $file into $NERD_FONT_DIR (see the error above); fix it and re-run"
+        exit 1
+      fi
+    done
+    dotfiles_msg "dotfiles install: font — downloaded and verified ($(( $(date +%s) - start_ts ))s)"
+  fi
+
+  dotfiles_msg "dotfiles install: font — MesloLGS Nerd Font Mono is installed in $NERD_FONT_DIR"
+  dotfiles_msg 'dotfiles install: font — if icons do not show in Terminal.app, run this (it sets the font of the default profile and keeps the size):'
+  dotfiles_msg "  osascript -e 'tell application \"Terminal\" to set font name of default settings to \"MesloLGSNFM-Regular\"'"
+)
+
 main() {
   local os profile start_ts arg settings setting plan=''
   local named=0 ask=1 not_done next
@@ -922,6 +1023,13 @@ main() {
     dotfiles_msg 'dotfiles install: step 5/5 vim-plug — skipped (non-Unix OS)'
   fi
   dotfiles_msg "dotfiles install: step 5/5 vim-plug and Neovim plugins — done ($(( $(date +%s) - start_ts ))s)"
+  # Part of the nvim setting: the explorer's icons need it.
+  if [[ "$os" == darwin && "$profile" == local ]] && dotfiles_has_word "$settings" nvim; then
+    if ! dotfiles_ensure_font; then
+      dotfiles_msg "dotfiles install: stopped at the font step; $PROFILE_FILE, symlinks and plugins are already in place — fix the error above and re-run"
+      exit 1
+    fi
+  fi
   if [[ "$os" == darwin || "$os" == linux ]]; then
     dotfiles_report_settings "$settings" "$plan"
     if dotfiles_has_word "$settings" nvim; then
