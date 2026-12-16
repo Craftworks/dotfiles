@@ -15,6 +15,7 @@
 ## 作業の進め方
 
 - 作業前に [CONTRACTS.md](CONTRACTS.md) を読む。実装の契約はそこにある。
+- 原因が依存先（プラグイン、外部ツール）にある挙動は直さない。回避コードを書かず、PR に制限として書く。回避が必要だと考えたら、着手前に聞く。
 - 挙動を変えたら、同じコミットで CONTRACTS.md と [SPEC.md](SPEC.md) の記述を直す。未実装だった機能ができたら、SPEC の「未実装」の注記を外す。
 - インストール手順が変わったら [README.md](README.md) を直す。
 - 進捗は GitHub Issues で管理し、文書には書かない。
@@ -29,7 +30,7 @@
 - **GLOSSARY.md**: 用語。
 - **docs/agents/**: Matt Pocock ワークフローのスキル用設定（issue tracker、triage ラベル、用語・ADR の置き場の指定）。製品の事実、実装の契約、進捗は書かない。
 
-バージョンと sha256 の正本は `install-pins.env`、Neovim のプラグイン一覧の正本は `nvim/init.vim`。どの文書にも書き写さない。
+バージョンと sha256 の正本は `install-pins.env`、Neovim のプラグイン一覧とプラグインのピン（commit hash）の正本は `nvim/init.vim`。どの文書にも書き写さない。
 
 ## Agent skills
 

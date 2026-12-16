@@ -1,7 +1,10 @@
 " Neovide-only settings. init.vim sources this file only when Neovim
 " runs inside Neovide (exists('g:neovide')); it is never read otherwise.
 
-lua vim.o.guifont = (vim.o.guifont == "" and "Menlo" or vim.o.guifont) .. ":h18"
+" The installer's Nerd Font for the icons, else Menlo: Neovide skips a font it
+" cannot load. A guifont that is already set wins. Neovim's default is not
+" empty, so ask whether anything has set it.
+lua vim.o.guifont = (vim.api.nvim_get_option_info2("guifont", {}).was_set and vim.o.guifont or "MesloLGS Nerd Font Mono,Menlo") .. ":h18"
 set linespace=3
 
 " Mouse and selection: give mouse input to Neovim so the trackpad
@@ -19,23 +22,19 @@ let g:neovide_cursor_animate_command_line = v:false
 let g:neovide_scroll_animation_far_lines = 0
 let g:neovide_scroll_animation_length = 0.0
 
-" Close helper: close the current window or tab, and quit Neovide
-" when the last window of the last tab is closed.
-function! s:CloseOrQuit() abort
-  if winnr('$') == 1 && tabpagenr('$') == 1
-    confirm qa
-  else
-    close
-  endif
-endfunction
-
 if has('mac')
   " Mac keys: <D-*> is the Command key (⌘), which macOS lets apps
   " use freely, so mirror the usual Mac shortcuts.
   " ⌘T: new tab (<C-u> is Ctrl+U: clears any count typed before)
   nnoremap <D-t> :<C-u>tabnew<Return>
-  " ⌘W: close window or tab (<SID> is the function defined above)
-  nnoremap <silent> <D-w> :<C-u>call <SID>CloseOrQuit()<Return>
+  " ⌘B: open or close the file explorer, as <Space>e does. Only where
+  " tree.lua, sourced before this file, has defined that map.
+  if !empty(maparg('<Space>e', 'n'))
+    nmap <D-b> <Space>e
+  endif
+  " ⌘W: close window or tab, and quit Neovide on the last one, asking about
+  " unsaved changes. A quit, not :close, so that tree.lua sees it.
+  nnoremap <silent> <D-w> :<C-u>confirm quit<Return>
   " ⌘S: save (from insert mode, <C-o> is Ctrl+O: one normal command)
   nnoremap <D-s> :<C-u>write<Return>
   inoremap <D-s> <C-o>:<C-u>write<Return>
@@ -67,7 +66,7 @@ else
   " Ctrl+T: new tab (the tag jump back on this key is lost)
   nnoremap <C-t> :<C-u>tabnew<Return>
   " Ctrl+F4: close window or tab, Windows style
-  nnoremap <silent> <C-F4> :<C-u>call <SID>CloseOrQuit()<Return>
+  nnoremap <silent> <C-F4> :<C-u>confirm quit<Return>
   " Ctrl+S: save (from insert mode, <C-o> is Ctrl+O)
   nnoremap <C-s> :<C-u>write<Return>
   inoremap <C-s> <C-o>:<C-u>write<Return>

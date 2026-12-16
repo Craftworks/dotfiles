@@ -15,7 +15,10 @@
 - 全テストはリポ直下の `bats tests` で走る。bats-core は開発時だけの依存で、インストーラの実行には要らない。
 - `install.sh` は別プロセスで一時の `HOME` を相手に実行し、終了ステータス、メッセージ、できたリンクとプロファイルファイルで確かめる。内部の関数は呼ばない。
 - ネットワーク、開発者の `HOME`、XDG ディレクトリ、`PATH` を持ち込まない。
-- vim-plug と PlugInstall（`local` / `server`）はダウンロードが要るので手で確かめる。
+- vim-plug の取得、PlugInstall、`nvim/check-plugins.vim` はダウンロードと本物の Neovim が要るので手で確かめる。`bats` は偽の `plug.vim` と `nvim` で通す。
+- フォントの取得は、偽の `curl`（テストが作る小さな `Meslo.tar.xz` を返す）、偽の `sha256sum`、本物の `tar` で確かめる。実物のダウンロード（ピンとアーカイブ内のファイル名）は手で確かめる。Neovide の `guifont` は自動テストせず、目で確かめる。
+- ファイルツリーの挙動（`nvim/tree.lua`）も、ピンした Neovim とプラグインが要るので手で確かめる。
+- シェルの起動ファイルが決める環境変数は、一時の `HOME` を相手に読み込ませて確かめる（`tests/shell.bats`）。
 - `download-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
 
 ### プロファイルファイル
@@ -36,6 +39,8 @@
 
 - `install-pins.env` は `KEY='value'` 行のみ。両インストーラとも評価せずに読み、値をスクリプトに複製しない。
 - `latest` やブランチ追従はしない。
+- フォントは版、アーカイブの sha256、置くファイルそれぞれの sha256 を固定する。
+- Neovim プラグインのピンは `install-pins.env` でなく `nvim/init.vim` の `Plug` 行に置く。40 桁の commit hash を指定し（タグは動かせる）、タグ名はコメントに書く。
 
 ### Neovim のブートストラップ
 
@@ -50,9 +55,18 @@
 `local` / `server` だけで、次の順に実行する。
 
 1. `init.vim` のリンク後に、`plug.vim` を `stdpath('data')/site/autoload/` に置く。checksum が合わなければ上書きする。
-2. `nvim --headless "+PlugInstall --sync" +qa`
-3. `g:plugs` の各ディレクトリの存在を確認する（Neovim は clone 失敗でも 0 を返し得る）。
+2. `nvim --headless "+PlugInstall! --sync" +qa`。`!` が無いと、ピンを変えてもインストール済みのプラグインは動かない。
+3. headless の Neovim で `nvim/check-plugins.vim` を読み、`g:plugs` の各ディレクトリがあり、ピンのあるプラグインの HEAD がピンと同じことを確かめる（clone やピンへの移動に失敗しても PlugInstall は 0 を返し得る）。違うプラグインは名前を表示する。プラグイン内のローカルの変更は捨てない。
 4. どこかで失敗したら非ゼロで終了し、再実行できることを表示する。
+
+### フォント
+
+`nvim` セッティングの一部。macOS の `local` で `nvim` を入れる実行（引数なしを含む）だけが、プラグインの後に実行する。失敗したら非ゼロで終了する。
+
+- 置くのは MesloLGS Nerd Font Mono の Regular / Bold / Italic / BoldItalic の 4 ファイルだけで、場所は `~/Library/Fonts` の直下。
+- 4 つともピンと一致すれば何もダウンロードしない。無いか違うファイルは置き換え、名前を表示する。
+- ダウンロード、確認、展開は `$TMPDIR` の下で行い、アーカイブと 4 ファイルのすべてがピンと一致してから移動する。移動の途中で止まっても、次の実行が直す。
+- 実行のたび（ダウンロードしなかったときも）、入っていることと、Terminal.app でアイコンが出ないときに手で実行する `osascript` コマンドを表示する。コマンドは既定のプロファイルのフォントを変え、サイズは変えない。インストーラはこれを実行せず、Terminal.app の設定を読みも変えもしない。
 
 ### zsh
 
@@ -68,6 +82,26 @@
 
 - `$PROFILE.CurrentUserAllHosts` に `powershell/profile.ps1` を dot-source する 1 行を追記する。
 - 実行ポリシーは変更せず、読めない場合は警告と解除コマンドを出す。
+
+### ファイルツリー（`nvim/tree.lua`）
+
+- ルートの行はディレクトリ名だけを出す（フルパスはツリーの幅で切れる）。
+- netrw は無効にする。起動時にツリーを開くのは、Neovim にディレクトリを渡したときだけ。そのディレクトリをカレントにし、空の編集ウィンドウの横に開く。
+- 開閉の状態は Neovim のタブ間で揃える。ツリーのウィンドウを `:q` で閉じても、全タブで閉じる。
+- タブの最後のファイルのウィンドウ（フローティングでなく `buftype` が空のもの。ツリー、help、quickfix、ターミナルは数えない）を quit するときは、そのタブのツリーだけを閉じてから Neovim に処理させる。quit が拒否されたか取り消されたら、ツリーを戻す。これは `QuitPre` で行うので、閉じるキーは `:close` でなく `:quit` 系にする（Neovide の ⌘W / Ctrl+F4 は `:confirm quit`）。
+- `<Space>e` と Neovide の ⌘B は、ツリーを読み込んだときだけ定義する。
+- キーは nvim-tree の既定のまま。リポの `<C-k><C-k>` がツリー内でも効くように、ツリーの `<C-k>`（info）は `nowait` を外す。
+- dotfile と git が無視するファイルは表示し、`.git` は隠す。
+- git の状態は文字（`M` 変更、`S` ステージ済み、`U` 未追跡、`D` 削除、`R` 改名、`!` 衝突、`I` 無視）で出す。`termguicolors` は強制しない。
+
+### `LC_HAS_NERD_FONT`
+
+ファイルツリーのアイコンを切り替える（[ADR-0004](docs/adr/0004-nerd-font-variable-lc-prefix.md)）。
+
+- **読む側（Neovim）**: `1` はアイコンを出す。未設定か空なら、macOS の `local` だけ出す（Finder から開いた Neovide はシェルの変数を受け取らない）。それ以外の値は出さない。
+- 出さないときは、ディレクトリの矢印を `▸` / `▾` にし、Nerd Font の字形はどこにも使わない。
+- **設定する側（シェル）**: macOS の `local` の対話シェルが `1` を export する。値が空でなく設定済みなら変えない。zsh は `.zshrc`（`~/.zshrc-local` を読む前）、bash は `.bashrc-darwin`。どちらも `portable` でもリンクされるので、プロファイルファイルを読んで判定する。
+- インストーラは `sshd` の設定を変えない。
 
 ### Neovide
 
@@ -89,12 +123,16 @@
 
 - 書き込みは同じディレクトリの一時ファイルから rename し、中断しても元の内容が残る。
 
+`nvim/neovide.vim` の `guifont` は、未設定なら MesloLGS Nerd Font Mono を先頭、Menlo を代わりにする。利用者が設定済みのフォントはそれより優先する。Neovim の `guifont` には空でない既定値があるので、未設定かどうかは値でなく `was_set` で判定する。
+
 ### `nvim/init.vim`
 
 - `portable` ではプラグインを読まない。`vim -N -u` でも読める（Vim 8.0.1630 以降）。別の vimrc は作らない。
+- Lua のプラグイン（ファイルツリー）は、`Plug` の列挙も設定も `has('nvim')` の中に置く。Vim に Lua を実行させない。設定は `nvim/tree.lua` に置き、`neovide.vim` と同じくリンクせず、`init.vim` の実体と同じディレクトリから読む。
 - Neovide 専用の設定は `nvim/neovide.vim` に置き、`g:neovide` があるときだけ読む。`neovide.vim` はリンクせず、`init.vim` の実体と同じディレクトリから読む。
 - Neovide 専用のプラグインも、`g:neovide` で絞らずに列挙する。インストーラの headless な PlugInstall には `g:neovide` が無い。
 - 外部コマンドを呼ぶ `!` マップは `g:dotfiles_profile` や `has('unix')` でガードする。
 - コマンドを実行するマップに素の矢印キーを使わない。`mouse=` では、ターミナルがスクロールを矢印キーとして送ることがある。
+- タブ行の現在のタブ（`TabLineSel`）は、256 色の端末でも GUI の色でも、背景色で他のタブと区別できるようにする。`molokai` はタブ行に GUI の色しか定義しないので、`colorscheme molokai` の直後に上書きする。`molokai` を読まない場合（`portable`、プラグインの無い Vim）は、エディタの既定のままにする。
 - lint は ALE に任せ、保存時だけ走らせる。`perl -c` はファイル内のコードを実行するので、開いただけでは走らせない。
 - CloudFormation テンプレートはファイル名でなく中身で判定する。YAML の最上位に `AWSTemplateFormatVersion` / `Resources` / `Transform` のいずれかがあるもの（JSON は対象外）。`cfn-lint` が無いマシンでは判定しない。

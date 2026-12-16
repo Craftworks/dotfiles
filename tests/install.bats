@@ -13,6 +13,8 @@ setup() {
   # No test may reach the network.
   fake_command curl 'exit 7'
   fake_command wget 'exit 4'
+  # Nor the developer's Terminal.app; the installer only prints the command.
+  fake_command osascript "touch '$BATS_TEST_TMPDIR/osascript-ran'"
   fake_os Darwin
 }
 
@@ -36,6 +38,15 @@ fake_pinned_nvim() {
   mkdir -p "$(dirname "$NVIM_BIN")"
   printf '#!/bin/sh\nexit 0\n' >"$NVIM_BIN"
   chmod +x "$NVIM_BIN"
+}
+
+# A plug.vim that "matches" the pin, so the vim-plug step downloads nothing.
+fake_plug_vim() {
+  local sha
+  sha="$(sed -n "s/^VIM_PLUG_SHA256='\(.*\)'$/\1/p" "$REPO/install-pins.env")"
+  mkdir -p "$TEST_HOME/.local/share/nvim/site/autoload"
+  touch "$TEST_HOME/.local/share/nvim/site/autoload/plug.vim"
+  fake_command sha256sum "echo '$sha  -'"
 }
 
 # install_answering <profile> — env -i keeps the developer's HOME, XDG
@@ -480,13 +491,8 @@ install_in_env() {
   fake_os Linux
   echo server >"$PROFILE"
   fake_pinned_nvim
-  # server also runs vim-plug: an existing plug.vim that "matches" the pin means
-  # nothing is downloaded, and the fake nvim accepts PlugInstall.
-  mkdir -p "$TEST_HOME/.local/share/nvim/site/autoload"
-  touch "$TEST_HOME/.local/share/nvim/site/autoload/plug.vim"
-  local sha
-  sha="$(sed -n "s/^VIM_PLUG_SHA256='\(.*\)'$/\1/p" "$REPO/install-pins.env")"
-  fake_command sha256sum "echo '$sha  -'"
+  # server also runs vim-plug; the fake nvim accepts PlugInstall.
+  fake_plug_vim
 
   run install_in_env /bin/zsh '' nvim
 
@@ -523,4 +529,217 @@ install_in_env() {
 
   [ "$status" -eq 0 ]
   assert_output_lacks 'dotfiles install: PATH'
+}
+
+@test "server installs plugins with PlugInstall! so that a moved pin is applied" {
+  fake_os Linux
+  echo server >"$PROFILE"
+  fake_pinned_nvim
+  fake_plug_vim
+  printf '#!/bin/sh\nprintf "%%s\\n" "$@" >>"$HOME/nvim-args"\n' >"$NVIM_BIN"
+
+  run install_named nvim
+
+  [ "$status" -eq 0 ]
+  grep -qxF '+PlugInstall! --sync' "$TEST_HOME/nvim-args"
+}
+
+@test "a plugin check failure stops the run and shows the plugins it names" {
+  fake_os Linux
+  echo server >"$PROFILE"
+  fake_pinned_nvim
+  fake_plug_vim
+  # Stands in for Neovim running the check and finding a plugin off its pin.
+  cat >"$NVIM_BIN" <<'NVIM'
+#!/bin/sh
+case "$*" in
+  *check-plugins.vim*) echo 'not at pinned commit: some-plugin'; exit 2 ;;
+esac
+NVIM
+
+  run install_named nvim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'not at pinned commit: some-plugin'
+  assert_output_contains 'stopped at step 5/5'
+}
+
+FONT_STYLES='Regular Bold Italic BoldItalic'
+
+font_file() {
+  printf 'MesloLGSNerdFontMono-%s.ttf' "$1"
+}
+
+pin() {
+  sed -n "s/^$1='\(.*\)'$/\1/p" "$REPO/install-pins.env"
+}
+
+# A local machine with Neovim and vim-plug in place, so the font is all there is
+# to download. curl serves a Meslo.tar.xz built here from stand-in files and
+# logs each call; sha256sum answers with the pinned value for exactly that
+# archive and those contents.
+fake_font_release() {
+  local style cases=''
+  FONT_DIR="$TEST_HOME/Library/Fonts"
+  RELEASE="$BATS_TEST_TMPDIR/release"
+  ARCHIVE="$BATS_TEST_TMPDIR/Meslo.tar.xz"
+  CURL_LOG="$BATS_TEST_TMPDIR/curl-calls"
+  echo local >"$PROFILE"
+  fake_pinned_nvim
+  fake_plug_vim
+
+  mkdir "$RELEASE"
+  for style in $FONT_STYLES; do
+    echo "pinned $style" >"$RELEASE/$(font_file "$style")"
+    cases="$cases 'pinned $style') sha='$(pin "MESLO_SHA256_$style")' ;;"
+  done
+  # The real archive holds many more faces; none of them may be installed.
+  echo 'another face' >"$RELEASE/MesloLGSNerdFont-Regular.ttf"
+  build_font_archive
+  cp "$ARCHIVE" "$BATS_TEST_TMPDIR/pinned.tar.xz"
+
+  fake_command sha256sum "sha=0000
+case \$1 in
+  */plug.vim) sha='$(pin VIM_PLUG_SHA256)' ;;
+  */Meslo.tar.xz) cmp -s \"\$1\" '$BATS_TEST_TMPDIR/pinned.tar.xz' && sha='$(pin NERD_FONTS_MESLO_SHA256)' ;;
+  *) case \$(cat \"\$1\") in $cases esac ;;
+esac
+echo \"\$sha  -\""
+  fake_command curl "echo \"\$*\" >>'$CURL_LOG'
+while [ \$# -gt 1 ]; do [ \"\$1\" != -o ] || cp '$ARCHIVE' \"\$2\"; shift; done
+printf 200"
+}
+
+# (Re)builds the served archive from the files in RELEASE.
+build_font_archive() {
+  (cd "$RELEASE" && tar -cJf "$ARCHIVE" *)
+}
+
+# Exactly the four files, each with its pinned contents.
+assert_pinned_fonts() {
+  local style
+  diff <(for style in $FONT_STYLES; do font_file "$style"; echo; done | LC_ALL=C sort) \
+    <(ls -A "$FONT_DIR" | LC_ALL=C sort)
+  for style in $FONT_STYLES; do
+    diff <(echo "pinned $style") "$FONT_DIR/$(font_file "$style")"
+  done
+}
+
+assert_terminal_command() {
+  assert_output_contains "osascript -e 'tell application \"Terminal\" to set font name of default settings to \"MesloLGSNFM-Regular\"'"
+}
+
+@test "nvim on macOS local installs the four pinned font files and prints the Terminal.app command" {
+  fake_font_release
+
+  run install_named nvim
+
+  [ "$status" -eq 0 ]
+  assert_pinned_fonts
+  assert_terminal_command
+  grep -qF "/releases/download/$(pin NERD_FONTS_VERSION)/Meslo.tar.xz" "$CURL_LOG"
+  [ ! -e "$BATS_TEST_TMPDIR/osascript-ran" ]
+}
+
+# place_font <style> <contents> — a file already in the user's font directory.
+place_font() {
+  mkdir -p "$FONT_DIR"
+  echo "$2" >"$FONT_DIR/$(font_file "$1")"
+}
+
+@test "fonts that already match the pins are not downloaded again, and the command is still printed" {
+  fake_font_release
+  local style
+  for style in $FONT_STYLES; do
+    place_font "$style" "pinned $style"
+  done
+
+  run install_named nvim
+
+  [ "$status" -eq 0 ]
+  [ ! -e "$CURL_LOG" ]
+  assert_pinned_fonts
+  assert_terminal_command
+}
+
+@test "a differing and a missing font file are both replaced and named" {
+  fake_font_release
+  place_font Regular 'a newer copy'
+  place_font Italic 'pinned Italic'
+  place_font BoldItalic 'pinned BoldItalic'
+
+  run install_named nvim
+
+  [ "$status" -eq 0 ]
+  assert_pinned_fonts
+  assert_output_contains "$(font_file Regular) differs from the pin"
+  assert_output_contains "$(font_file Bold) is missing"
+  assert_output_lacks "$(font_file Italic)"
+  assert_output_lacks "$(font_file BoldItalic)"
+}
+
+@test "a failed font download stops the run, leaving a differing file and the links" {
+  fake_font_release
+  place_font Regular 'a newer copy'
+  fake_command curl 'exit 7'
+
+  run install_named nvim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'download failed (curl exit=7'
+  assert_output_contains 'stopped at the font step'
+  diff <(echo 'a newer copy') "$FONT_DIR/$(font_file Regular)"
+  [ "$(ls -A "$FONT_DIR")" = "$(font_file Regular)" ]
+  [ "$(readlink "$TEST_HOME/.config/nvim/init.vim")" = "$REPO/nvim/init.vim" ]
+}
+
+@test "a font archive that does not match its pin places no font" {
+  fake_font_release
+  # Still unpacks to the pinned files, so only the archive check can refuse it.
+  echo 'extra' >"$RELEASE/extra"
+  build_font_archive
+
+  run install_named nvim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'sha256 mismatch for Meslo.tar.xz'
+  [ ! -e "$FONT_DIR" ]
+}
+
+@test "one unpacked font file that does not match its pin places none of the four" {
+  fake_font_release
+  echo 'tampered' >"$RELEASE/$(font_file BoldItalic)"
+  build_font_archive
+  cp "$ARCHIVE" "$BATS_TEST_TMPDIR/pinned.tar.xz"
+
+  run install_named nvim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "sha256 mismatch for $(font_file BoldItalic)"
+  [ ! -e "$FONT_DIR" ]
+}
+
+# assert_no_font_step — the run downloaded nothing and said nothing about
+# Terminal.app.
+assert_no_font_step() {
+  [ "$status" -eq 0 ]
+  [ ! -e "$CURL_LOG" ]
+  [ ! -e "$FONT_DIR" ]
+  assert_output_lacks 'osascript'
+}
+
+@test "no font outside macOS local with nvim" {
+  fake_font_release
+
+  run install_named bash zsh screen git cursor
+  assert_no_font_step
+
+  echo portable >"$PROFILE"
+  run install_named nvim
+  assert_no_font_step
+
+  fake_os Linux
+  echo local >"$PROFILE"
+  run install_named nvim
+  assert_no_font_step
 }
