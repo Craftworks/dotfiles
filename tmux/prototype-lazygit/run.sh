@@ -6,9 +6,10 @@
 #   bash run.sh DIRECTORY  on a real repository (commits there are real)
 #   bash run.sh clean      end it and delete ~/.cache/tmux-prototype-68
 #
-# Nothing is installed: a pinned lazygit and a pinned Neogit (a Neovim plugin,
-# to compare with) are downloaded into that cache directory, checked against
-# their sha256 and commit hash. Neogit is added to Neovim only in its popup.
+# Nothing is installed: a pinned lazygit and two pinned Neovim plugins, Neogit
+# (a viewer to compare with) and mini.diff (marks in the file being edited), are
+# downloaded into that cache directory, checked against their sha256 and commit
+# hashes. Only the Neovim instances started here load the plugins.
 # tmux runs on a server of its own with a temporary config, so ~/.tmux.conf and
 # other sessions are not touched.
 # The script is self-contained: copy it to a server and run it there.
@@ -18,6 +19,7 @@ base="$HOME/.cache/tmux-prototype-68"
 sock=proto68
 version=0.68.0
 neogit_commit=d2e984a303db33cf8575201b6a96e29bf757bbcf
+minidiff_commit=92385df93f81a0934e50c03615865041bc074b28
 
 die() { echo "prototype: $*" >&2; exit 1; }
 t() { tmux -u -L "$sock" -f "$base/tmux.conf" "$@"; }
@@ -60,15 +62,16 @@ fetch_lazygit() {
   rm -rf "$tmp"
 }
 
-fetch_neogit() {
-  [[ -f $base/neogit-$neogit_commit/plugin/neogit.lua ]] && return
-  local tmp
+fetch_plugin() { # owner/repo commit
+  local name=${1#*/} dest tmp
+  dest=$base/$name-$2
+  [[ -d $dest/lua ]] && return
   tmp=$(mktemp -d "$base/fetch.XXXXXX")
-  echo "prototype: downloading neogit ${neogit_commit:0:10}"
+  echo "prototype: downloading $name ${2:0:10}"
   git -C "$tmp" init -q
-  git -C "$tmp" fetch -q --depth 1 https://github.com/NeogitOrg/neogit "$neogit_commit"
+  git -C "$tmp" fetch -q --depth 1 "https://github.com/$1" "$2"
   git -C "$tmp" checkout -q FETCH_HEAD
-  mv "$tmp" "$base/neogit-$neogit_commit"
+  mv "$tmp" "$dest"
 }
 
 # A small repository with the kinds of change a review meets: several hunks in
@@ -125,6 +128,13 @@ write_guide() {
   コミット      c c → メッセージ → Ctrl-c Ctrl-c (やめるのは Ctrl-c Ctrl-k)
   ファイルを開く  Enter
 
+== エディタ内の差分 ==   work ウィンドウの nvim (と neogit から開いたファイル)
+
+  変更した行の左にマークが付く (ステージ前の差分だけ。新規ファイルには付かない)
+  Space o       差分をファイル内に開く / 閉じる (削除した行も出る)
+  ]h [h         次 / 前の変更へ
+  ghgh / gHgh   カーソルの hunk をステージ / 破棄
+
 -- 試すこと (lazygit と neogit の両方で) --
   1. steps.sh の危ない変更 (step_55) を見つけ、それ以外の hunk だけステージする
   2. 残りを 2 つのコミットに分ける
@@ -136,6 +146,7 @@ write_guide() {
   ペイン: クリックか C-b 矢印で移動、C-b z で最大化 (もう一度で戻る)
 
   ウィンドウ: C-b 1〜4   切り離し: C-b d   後片付け: bash run.sh clean
+  別のディレクトリで実行すると別のセッションになる (C-b s で行き来)
 EOF
 }
 
@@ -152,6 +163,25 @@ disableStartupPopups: true
 os:
   editPreset: nvim
 EOF
+  # Marks for unstaged changes in the file being edited, with an inline view of
+  # the diff that Space o toggles.
+  cat > "$base/marks.lua" <<'EOF'
+vim.opt.runtimepath:prepend(vim.env.MINIDIFF_DIR)
+local diff = require("mini.diff")
+diff.setup({ view = { style = "sign" } })
+vim.keymap.set("n", "<Space>o", function()
+  -- Fails on buffers without a diff, such as the file tree.
+  pcall(diff.toggle_overlay, 0)
+end)
+EOF
+  {
+    echo '#!/usr/bin/env bash'
+    printf 'base=%q commit=%q\n' "$base" "$minidiff_commit"
+    cat <<'EOF'
+MINIDIFF_DIR="$base/mini.diff-$commit" MINIDIFF_LUA="$base/marks.lua" \
+  exec nvim -c 'lua dofile(vim.env.MINIDIFF_LUA)' "$@"
+EOF
+  } > "$base/edit.sh"
   # Neogit takes over the popup's Neovim, and q on its status screen closes both.
   cat > "$base/neogit.lua" <<'EOF'
 vim.opt.runtimepath:prepend(vim.env.NEOGIT_DIR)
@@ -199,7 +229,8 @@ EOF
     printf 'base=%q commit=%q\n' "$base" "$neogit_commit"
     cat <<'EOF'
 NEOGIT_DIR="$base/neogit-$commit" NEOGIT_LUA="$base/neogit.lua" \
-  XDG_STATE_HOME="$base/nvim-state" exec nvim -c 'lua dofile(vim.env.NEOGIT_LUA)'
+  XDG_STATE_HOME="$base/nvim-state" \
+  exec bash "$base/edit.sh" -c 'lua dofile(vim.env.NEOGIT_LUA)'
 EOF
   } > "$base/neogit.sh"
   printf 'bind G display-popup -E -w 95%% -h 95%% -d "#{pane_current_path}" "bash %q"\n' \
@@ -207,17 +238,17 @@ EOF
 }
 
 window() { # name command
-  t new-window -d -t proto: -n "$1" -c "$dir"
-  t send-keys -t "proto:$1" "$2" Enter
+  t new-window -d -t "$session:" -n "$1" -c "$dir"
+  t send-keys -t "$session:$1" "$2" Enter
 }
 
 # nvim top left, a shell below it, claude on the right.
 work_window() {
   local nvim_pane claude_pane
-  nvim_pane=$(t new-window -d -P -F '#{pane_id}' -t proto: -n work -c "$dir")
+  nvim_pane=$(t new-window -d -P -F '#{pane_id}' -t "$session:" -n work -c "$dir")
   claude_pane=$(t split-window -d -h -l 50% -P -F '#{pane_id}' -t "$nvim_pane" -c "$dir")
   t split-window -d -v -l 30% -t "$nvim_pane" -c "$dir"
-  t send-keys -t "$nvim_pane" 'nvim .' Enter
+  t send-keys -t "$nvim_pane" "bash $(printf %q "$base/edit.sh") ." Enter
   t send-keys -t "$claude_pane" "${PROTO_CLAUDE-claude}" Enter
 }
 
@@ -228,25 +259,20 @@ if [[ -n ${1:-} ]]; then
 fi
 mkdir -p "$base"
 fetch_lazygit
-fetch_neogit
+fetch_plugin NeogitOrg/neogit "$neogit_commit"
+fetch_plugin nvim-mini/mini.diff "$minidiff_commit"
 [[ -n $dir ]] || { make_practice; dir=$base/practice; }
 write_guide
 write_config
 
-# Another directory replaces the session, so that its windows open there.
-if t has-session -t proto 2>/dev/null &&
-  [[ $(t show-options -qv -t proto @dir) != "$dir" ]]; then
-  t kill-session -t proto
-fi
-if ! t has-session -t proto 2>/dev/null; then
-  t new-session -d -s proto -n guide -c "$dir" -x 200 -y 50
-  t set-option -t proto @dir "$dir"
-  t send-keys -t proto:guide "clear; cat $(printf %q "$base/guide.txt")" Enter
+# One session per directory, so that opening another leaves this one running.
+session=$(basename "$dir" | tr -c 'A-Za-z0-9_\n-' _)-$(printf %s "$dir" | cksum | cut -d ' ' -f 1)
+if ! t has-session -t "$session" 2>/dev/null; then
+  t new-session -d -s "$session" -n guide -c "$dir" -x 200 -y 50
+  t send-keys -t "$session:guide" "clear; cat $(printf %q "$base/guide.txt")" Enter
   window claude "${PROTO_CLAUDE-claude}"
   window shell 'git status --short'
-else
-  t source-file "$base/tmux.conf"
+  work_window
 fi
-# Also added to a session that was started before this window existed.
-t list-windows -t proto -F '#{window_name}' | grep -qx work || work_window
-exec tmux -u -L "$sock" -f "$base/tmux.conf" attach -t proto
+t source-file "$base/tmux.conf"
+exec tmux -u -L "$sock" -f "$base/tmux.conf" attach -t "$session"
