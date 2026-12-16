@@ -44,9 +44,9 @@ end
 require("nvim-tree").setup({
   on_attach = on_attach,
   disable_netrw = true,
-  -- Directories given at startup are handled below, as a sidebar; nvim-tree's
-  -- own handling would put the tree in place of the editor window.
-  hijack_directories = { auto_open = false },
+  -- nvim-tree's own handling of directory buffers puts the tree in place of
+  -- the editor window; a directory given at startup is handled below instead.
+  hijack_directories = { enable = false },
   view = { width = 25 },
   tab = { sync = { open = true, close = true } },
   -- Show dotfiles and git-ignored files; U toggles the .git filter.
