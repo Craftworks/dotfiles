@@ -127,7 +127,7 @@ dotfiles_setting_summary() {
   case "$1" in
     bash) printf '%s\n' 'bash startup and alias files (local: also git prompt and completion)' ;;
     zsh) printf '%s\n' '.zshenv, .zprofile, .zshrc, .lscolors' ;;
-    tmux) printf '%s\n' '.tmux.conf (macOS: checks for tmux 3.5 or later; Linux: pinned tmux)' ;;
+    tmux) printf '%s\n' '.tmux.conf (macOS: checks for tmux 3.7 or later; Linux: pinned tmux)' ;;
     lazygit) printf '%s\n' 'pinned lazygit and its config.yml (warns when git is older than 2.32)' ;;
     git) printf '%s\n' '.gitconfig' ;;
     nvim) printf '%s\n' 'pinned Neovim, nvim and vi links, init.vim (local, server: plugins; macOS local: Nerd Font)' ;;
@@ -899,7 +899,7 @@ dotfiles_version_below() {
 # macOS takes tmux from PATH (ADR-0005). ~/.tmux.conf needs at least this
 # version; syntax newer than it raises these numbers (CONTRACTS.md).
 TMUX_MIN_MAJOR=3
-TMUX_MIN_MINOR=5
+TMUX_MIN_MINOR=7
 
 # macOS: succeeds when tmux on the caller's PATH is new enough. Otherwise prints
 # what is wrong and the brew command to fix it, and fails; the caller reports

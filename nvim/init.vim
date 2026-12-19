@@ -80,6 +80,12 @@ set listchars=tab:>-
 " Leave the mouse to the terminal so drag-select and Cmd+C work.
 set mouse=
 
+" Inside tmux, record this Neovim's server in a pane option, so that a
+" double-click on a path in another pane opens it here (~/.tmux.conf).
+if has('nvim') && g:dotfiles_profile !=# 'portable' && !empty($TMUX_PANE) && executable('tmux')
+  call jobstart(['tmux', 'set-option', '-p', '-t', $TMUX_PANE, '@nvim_server', v:servername])
+endif
+
 
 set laststatus=2
 set statusline=%<%f\ %m%r%h%w%{'['.(&fenc!=''?&fenc:&enc).']['.&ff.']'}%=%l,%c%V%8P

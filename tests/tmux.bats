@@ -1,8 +1,8 @@
 #!/usr/bin/env bats
 # Loads ~/.tmux.conf in a real tmux: the one on the developer's PATH, which is
-# skipped when missing or older than the minimum version. It runs on its own
-# socket under the test's temporary directory, with a temporary HOME and
-# TMUX_TMPDIR, so no running tmux server is touched.
+# skipped when missing or older than the minimum version install.sh checks.
+# It runs on its own socket under the test's temporary directory, with a
+# temporary HOME and TMUX_TMPDIR, so no running tmux server is touched.
 
 setup() {
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
@@ -10,13 +10,22 @@ setup() {
   mkdir "$TEST_HOME" "$BATS_TEST_TMPDIR/tmux-tmp"
   SOCKET="$BATS_TEST_TMPDIR/tmux-tmp/s"
 
+  local min_major min_minor
+  min_major="$(sed -n "s/^TMUX_MIN_MAJOR=\([0-9][0-9]*\)$/\1/p" "$REPO/install.sh")"
+  min_minor="$(sed -n "s/^TMUX_MIN_MINOR=\([0-9][0-9]*\)$/\1/p" "$REPO/install.sh")"
+  [ -n "$min_major" ] && [ -n "$min_minor" ] || {
+    echo 'install.sh has no TMUX_MIN_MAJOR=<n> and TMUX_MIN_MINOR=<n> lines' >&2
+    return 1
+  }
+
   TMUX_BIN="$(command -v tmux || true)"
   [ -n "$TMUX_BIN" ] || skip 'no tmux on PATH'
   local re='([0-9]+)\.([0-9]+)' version
   version="$("$TMUX_BIN" -V)"
   [[ "$version" =~ $re ]] || skip "tmux does not report a version: $version"
-  if [ "${BASH_REMATCH[1]}" -lt 3 ] || { [ "${BASH_REMATCH[1]}" -eq 3 ] && [ "${BASH_REMATCH[2]}" -lt 5 ]; }; then
-    skip "$version is older than 3.5"
+  if [ "${BASH_REMATCH[1]}" -lt "$min_major" ] ||
+    { [ "${BASH_REMATCH[1]}" -eq "$min_major" ] && [ "${BASH_REMATCH[2]}" -lt "$min_minor" ]; }; then
+    skip "$version is older than $min_major.$min_minor"
   fi
 }
 

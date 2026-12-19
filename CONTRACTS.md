@@ -24,7 +24,8 @@
 - 実物の tmux-builds のダウンロードは、ピンを変えるたびに手で確かめる: すべてのアーキテクチャで、アーカイブの sha256 がピンと一致し、中身が `tmux` 1 ファイルであること。
 - lazygit の取得も同じく、偽の `curl`（テストが作る、`LICENSE`、`README.md`、`lazygit` のアーカイブを返す）、偽の `sha256sum`、本物の `tar`、偽の `uname` で確かめる。git の版の警告は偽の `git --version` で確かめる。
 - 実物の lazygit のダウンロードは、ピンを変えるたびに手で確かめる: すべての OS とアーキテクチャで、アーカイブの sha256 がピンと一致し、`lazygit` がアーカイブの最上位にあること。
-- `~/.tmux.conf` は本物の tmux で読み込めることを確かめる（`tests/tmux.bats`）。この tmux だけは開発者の `PATH` から探し、無いか 3.5 より古ければ skip する。`-S` で一時ディレクトリの下のソケットを使い、一時の `HOME` と `TMUX_TMPDIR` で動かし、動いている tmux サーバーには触れない。オプションの値は確かめない。
+- `~/.tmux.conf` は本物の tmux で読み込めることを確かめる（`tests/tmux.bats`）。この tmux だけは開発者の `PATH` から探し、無いか、`install.sh` から読んだ最低版より古ければ skip する。`-S` で一時ディレクトリの下のソケットを使い、一時の `HOME` と `TMUX_TMPDIR` で動かし、動いている tmux サーバーには触れない。オプションの値は確かめない。
+- iTerm2 と `tmux -CC` での `~/.tmux.conf` の見た目と動き（配色、ステータス行と枠、マウス、コピー、ベルの通知）は、変えるたびに手で確かめる。
 - このテストは開発者の新しい tmux で通るので、最低版より新しい構文は見逃す。`~/.tmux.conf` に新しい構文を使うときは、同じコミットで `install.sh` の macOS の最低版の確認を上げる。
 
 ### プロファイルファイル
@@ -80,14 +81,18 @@
 
 `tmux` セッティングは `local` と `server` にあり、`~/.tmux.conf` をリンクする。本体の確認と取得は、リンクと vim-plug とフォントの後に行う。
 
-- **macOS**: 何もダウンロードせず、`brew` も実行しない。呼び出し元の `PATH` にある `tmux` の `tmux -V` が 3.5 以降かを確かめる。無いか、版を出さないか、古ければ、ほかの選ばれたセッティング（`~/.tmux.conf` のリンクを含む）を済ませてから、`brew install tmux`（無い、版を出さない）か `brew upgrade tmux`（古い）を表示して非ゼロで終了する。入れてから再実行すれば通る。
+- **macOS**: 何もダウンロードせず、`brew` も実行しない。呼び出し元の `PATH` にある `tmux` の `tmux -V` が最低版以降かを確かめる。無いか、版を出さないか、古ければ、ほかの選ばれたセッティング（`~/.tmux.conf` のリンクを含む）を済ませてから、`brew install tmux`（無い、版を出さない）か `brew upgrade tmux`（古い）を表示して非ゼロで終了する。入れてから再実行すれば通る。
 - **Linux**: tmux-builds の静的バイナリを `~/.local/tmux/<version>/` に展開し、`~/.local/bin/tmux` から symlink する。Neovim と同じく、ディレクトリはダウンロード、sha256、展開、`tmux -V` の実行がすべて通ってから現れ、展開済みの版は再利用する。sha256 が合わなければ何も置かずに止まる。`~/.local/bin/tmux` に別のものがあれば、置き換えずに止まる。
-- 最低版 3.5 は `install.sh` の 1 か所で決める。
+- 最低版は `install.sh` の 1 か所で決める。
 
 ### `~/.tmux.conf`
 
-- ツールに中立にする。特定のプログラムのための設定を書かない。
-- `allow-passthrough` は off（既定）のまま書かない。
+- 名前を出すプログラムは、このリポジトリが入れる Neovim（`prefix S`、ダブルクリック）と lazygit（`prefix G`）だけ。ほかのプログラム（コーディングツールなど）のための設定は書かない。
+- tmux のプラグインもプラグインマネージャーも使わない（[.out-of-scope/tmux-plugins.md](.out-of-scope/tmux-plugins.md)）。
+- `allow-passthrough` は off（既定）のまま書かない。`get-clipboard` は off にし、ペインのプログラムにクリップボードも tmux のバッファも読ませない。
+- ベルのフック（`alert-bell`）は、control mode のクライアント（`-CC`）の tty には書かない。書くと制御の流れにバイトが混ざる。
+- ホイールの割り当ては Neovim の `set mouse=` を前提にする。代替画面にいてマウスを求めていないペインにだけ上下の矢印キーを送り、それ以外は tmux の既定の動作にする。
+- ダブルクリックした語は端末の出力なので信用せず、`#{q:}` を通してだけシェルに渡す。開くのは、絶対パスにしてファイルがあるときだけ。送り先は、ペインのオプション `@nvim_server` に Neovim が書いたサーバーのうち、応答したもの。
 
 ### lazygit
 
@@ -161,6 +166,7 @@
 - Lua のプラグイン（ファイルツリー）は、`Plug` の列挙も設定も `has('nvim')` の中に置く。Vim に Lua を実行させない。設定は `nvim/tree.lua` に置き、`neovide.vim` と同じくリンクせず、`init.vim` の実体と同じディレクトリから読む。
 - Neovide 専用の設定は `nvim/neovide.vim` に置き、`g:neovide` があるときだけ読む。`neovide.vim` はリンクせず、`init.vim` の実体と同じディレクトリから読む。
 - Neovide 専用のプラグインも、`g:neovide` で絞らずに列挙する。インストーラの headless な PlugInstall には `g:neovide` が無い。
+- tmux の中の Neovim は（`portable` 以外）、自分のペインのオプション `@nvim_server` に `v:servername` を非同期で書く。`~/.tmux.conf` のダブルクリックはこれで Neovim を探す。
 - 外部コマンドを呼ぶ `!` マップは `g:dotfiles_profile` や `has('unix')` でガードする。
 - コマンドを実行するマップに素の矢印キーを使わない。`mouse=` では、ターミナルがスクロールを矢印キーとして送ることがある。
 - タブ行の現在のタブ（`TabLineSel`）は、256 色の端末でも GUI の色でも、背景色で他のタブと区別できるようにする。`molokai` はタブ行に GUI の色しか定義しないので、`colorscheme molokai` の直後に上書きする。`molokai` を読まない場合（`portable`、プラグインの無い Vim）は、エディタの既定のままにする。

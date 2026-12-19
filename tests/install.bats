@@ -732,9 +732,9 @@ fake_tmux() {
   fake_command tmux "[ \"\$1\" = -V ] && [ -n '$1' ] && echo '$1'; exit 0"
 }
 
-@test "tmux on macOS with tmux 3.5 links ~/.tmux.conf and gives no advice" {
+@test "tmux on macOS with tmux 3.7 links ~/.tmux.conf and gives no advice" {
   echo local >"$PROFILE"
-  fake_tmux 'tmux 3.5'
+  fake_tmux 'tmux 3.7'
 
   run install_named tmux
 
@@ -774,9 +774,9 @@ assert_local_links_without_tmux_binary() {
   assert_output_contains 'brew install tmux'
 }
 
-@test "macOS tmux 3.4: other settings installed, brew upgrade advised, non-zero exit" {
+@test "macOS tmux 3.6: other settings installed, brew upgrade advised, non-zero exit" {
   echo local >"$PROFILE"
-  fake_tmux 'tmux 3.4'
+  fake_tmux 'tmux 3.6'
 
   run install_named bash zsh tmux git
 
