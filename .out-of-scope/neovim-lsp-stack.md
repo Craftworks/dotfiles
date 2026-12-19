@@ -4,4 +4,4 @@ vim-lsp、denops、ddc などの LSP / 補完のプラグインは、`nvim/init.
 
 ## Why this is out of scope
 
-コードの編集は Cursor でする。LSP は Cursor 側にあり、Neovim は軽い編集のための道具として使う。`portable` を含む、どのマシンでもすぐ起動することを優先する。
+コードの大半は別の道具が書く。Neovim はコードを読む、変更をレビューする、少し直すための道具で、LSP や補完が要るほどの編集はしない。`portable` を含む、どのマシンでもすぐ起動することを優先する。

@@ -18,6 +18,7 @@
 - vim-plug の取得、PlugInstall、`nvim/check-plugins.vim` はダウンロードと本物の Neovim が要るので手で確かめる。`bats` は偽の `plug.vim` と `nvim` で通す。
 - フォントの取得は、偽の `curl`（テストが作る小さな `Meslo.tar.xz` を返す）、偽の `sha256sum`、本物の `tar` で確かめる。実物のダウンロード（ピンとアーカイブ内のファイル名）は手で確かめる。Neovide の `guifont` は自動テストせず、目で確かめる。
 - ファイルツリーの挙動（`nvim/tree.lua`）も、ピンした Neovim とプラグインが要るので手で確かめる。
+- mini.diff と Neogit のキー（`nvim/git.lua`。`<Space>d`、`<Space>g`、mini.diff の既定のキー）も同じ理由で、ピンを変えるたびに手で確かめる。
 - シェルの起動ファイルが決める環境変数は、一時の `HOME` を相手に読み込ませて確かめる（`tests/shell.bats`）。
 - `download-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
 - Linux の tmux の取得は、フォントと同じく、偽の `curl`（テストが作る、`tmux` 1 ファイルだけのアーカイブを返す）、偽の `sha256sum`、本物の `tar`、OS とアーキテクチャを返す偽の `uname` で確かめる。macOS の確認は偽の `tmux -V` で確かめる。
@@ -49,7 +50,7 @@
 - `install-pins.env` は `KEY='value'` 行のみ。両インストーラとも評価せずに読み、値をスクリプトに複製しない。
 - `latest` やブランチ追従はしない。
 - フォントは版、アーカイブの sha256、置くファイルそれぞれの sha256 を固定する。
-- Neovim プラグインのピンは `install-pins.env` でなく `nvim/init.vim` の `Plug` 行に置く。40 桁の commit hash を指定し（タグは動かせる）、タグ名はコメントに書く。
+- Neovim プラグインのピンは `install-pins.env` でなく `nvim/init.vim` の `Plug` 行に置く。40 桁の commit hash を指定し（タグは動かせる）、タグ名はコメントに書く。タグの無い commit を選ぶときは、その理由をコメントに書く。
 - lazygit は版と、OS とアーキテクチャごとの公式アーカイブの sha256 を固定する。
 - Linux の tmux は tmux-builds の版と、アーキテクチャごとのアーカイブの sha256 を固定する。macOS の tmux はピンせず、`PATH` 上の Homebrew の tmux を使う（[ADR-0005](docs/adr/0005-homebrew-tmux-on-macos.md)）。
 
@@ -144,6 +145,15 @@ iTerm2 は 1 つのアカウントの tmux に `-CC` で接続し、ほかのア
 - dotfile と git が無視するファイルは表示し、`.git` は隠す。
 - git の状態は文字（`M` 変更、`S` ステージ済み、`U` 未追跡、`D` 削除、`R` 改名、`!` 衝突、`I` 無視）で出す。`termguicolors` は強制しない。
 
+### mini.diff と Neogit（`nvim/git.lua`）
+
+- mini.diff は `view = { style = "sign" }`。比べる相手は git の index なので、印はステージしていない変更だけに付き、未追跡のファイルには付かない。
+- `<Space>d` は `MiniDiff.toggle_overlay` を呼ぶ。mini.diff が追っていないバッファ（ファイルツリーなど）では何もしない（`toggle_overlay` はそこではエラーになる）。
+- mini.diff の既定のキー（`gh` / `gH`、`[h` `]h` `[H` `]H`）は変えない。
+- `<Space>g` は `:Neogit`。開き方は Neogit の既定（`kind = "tab"`）のまま。
+- 任意の連携（diff viewer、log pager、picker）のプラグインは入れない。
+- mini.diff は git 2.38 以降が要る。インストーラは git の版を確かめない。
+
 ### `LC_HAS_NERD_FONT`
 
 ファイルツリーのアイコンを切り替える（[ADR-0004](docs/adr/0004-nerd-font-variable-lc-prefix.md)）。
@@ -178,7 +188,7 @@ iTerm2 は 1 つのアカウントの tmux に `-CC` で接続し、ほかのア
 ### `nvim/init.vim`
 
 - `portable` ではプラグインを読まない。`vim -N -u` でも読める（Vim 8.0.1630 以降）。別の vimrc は作らない。
-- Lua のプラグイン（ファイルツリー）は、`Plug` の列挙も設定も `has('nvim')` の中に置く。Vim に Lua を実行させない。設定は `nvim/tree.lua` に置き、`neovide.vim` と同じくリンクせず、`init.vim` の実体と同じディレクトリから読む。
+- Lua のプラグイン（ファイルツリー、mini.diff、Neogit）は、`Plug` の列挙も設定も `has('nvim')` の中に置く。Vim に Lua を実行させない。設定は `nvim/tree.lua` と `nvim/git.lua` に置き、`neovide.vim` と同じくリンクせず、`init.vim` の実体と同じディレクトリから読む。
 - Neovide 専用の設定は `nvim/neovide.vim` に置き、`g:neovide` があるときだけ読む。`neovide.vim` はリンクせず、`init.vim` の実体と同じディレクトリから読む。
 - Neovide 専用のプラグインも、`g:neovide` で絞らずに列挙する。インストーラの headless な PlugInstall には `g:neovide` が無い。
 - tmux の中の Neovim は（`portable` 以外）、自分のペインのオプション `@nvim_server` に `v:servername` を非同期で書く。`~/.tmux.conf` のダブルクリックはこれで Neovim を探す。

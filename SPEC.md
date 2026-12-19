@@ -43,7 +43,7 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 
 ## エディタ
 
-Neovim の設定は `nvim/init.vim` と、Neovide だけが読む `nvim/neovide.vim` です。インストーラは `init.vim` を `~/.config/nvim/init.vim`（Windows は `%LOCALAPPDATA%\nvim`）にリンクします。プラグインは `portable` 以外で vim-plug により入ります。ファイルツリーもその 1 つです（下の節）。プラグインが入っていれば、保存時に lint します（その linter がマシンにある場合）。ターミナルの Neovim はマウスを使いません。ドラッグでの選択とコピーは、ターミナルの操作のままです。
+Neovim の設定は `nvim/init.vim` と、Neovide だけが読む `nvim/neovide.vim` です。インストーラは `init.vim` を `~/.config/nvim/init.vim`（Windows は `%LOCALAPPDATA%\nvim`）にリンクします。プラグインは `portable` 以外で vim-plug により入ります。ファイルツリーと git の変更の表示もその 1 つです（下の節）。プラグインが入っていれば、保存時に lint します（その linter がマシンにある場合）。ターミナルの Neovim はマウスを使いません。ドラッグでの選択とコピーは、ターミナルの操作のままです。
 
 インストーラは Neovim の公式バイナリ（Windows は zip、macOS は Intel / Apple Silicon 別の tar.gz、Linux は x86_64 / arm64 の tar.gz）を取ってきます。macOS / Linux ではどのプロファイルでも、Homebrew やパッケージマネージャで入れた Neovim が既にあってもこちらを使います。Windows では Neovim が無いときだけ取ってきます。ダウンロードするもののバージョンとチェックサムは `install-pins.env` で固定しています。
 
@@ -64,6 +64,12 @@ Neovim の左に約 25 桁で開き、ファイルを開いても残ります。
 git の状態は文字で表示します（`M` 変更、`S` ステージ済み、`U` 未追跡、`D` 削除、`R` 改名、`!` 衝突、`I` 無視）。削除したファイルは行がありません。ディレクトリ内のファイルなら、そのディレクトリに印が付きます。
 
 ファイルとディレクトリのアイコンは、環境変数 `LC_HAS_NERD_FONT` が `1` なら表示し、`0` なら消します。未設定なら macOS の `local` だけ表示します。macOS の `local` のシェルは `1` を設定するので、`LC_*` を受け付ける SSH 先でもアイコンが出ます。
+
+### git の変更と Neogit
+
+編集中のファイルの、まだステージしていない変更の行の左端に印が付きます（mini.diff）。未追跡のファイルには付きません。`<Space>d` でファイル全体の差分をその場に重ねて表示し、もう一度押すと消えます。ファイルツリーの中では何もしません。mini.diff の既定のキー（`gh` でステージ、`gH` で元に戻す、`[h` `]h` `[H` `]H` で変更の間を移動）も使えます。
+
+`<Space>g` で Neogit（git の状態の表示、ステージ、コミット）を新しいタブに開きます。
 
 ## tmux
 
