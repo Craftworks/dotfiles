@@ -127,7 +127,7 @@ dotfiles_setting_summary() {
   case "$1" in
     bash) printf '%s\n' 'bash startup and alias files (local: also git prompt and completion)' ;;
     zsh) printf '%s\n' '.zshenv, .zprofile, .zshrc, .lscolors' ;;
-    tmux) printf '%s\n' '.tmux.conf (macOS: checks for tmux 3.7 or later; Linux: pinned tmux)' ;;
+    tmux) printf '%s\n' ".tmux.conf (macOS: checks for tmux $TMUX_MIN_MAJOR.$TMUX_MIN_MINOR or later; Linux: pinned tmux; local: tmux-project)" ;;
     lazygit) printf '%s\n' 'pinned lazygit and its config.yml (warns when git is older than 2.32)' ;;
     git) printf '%s\n' '.gitconfig' ;;
     nvim) printf '%s\n' 'pinned Neovim, nvim and vi links, init.vim (local, server: plugins; macOS local: Nerd Font)' ;;
@@ -279,7 +279,13 @@ dotfiles_plan_links() {
         fi
         ;;
       zsh) files='.zshenv .zprofile .zshrc .lscolors' ;;
-      tmux) files='.tmux.conf' ;;
+      tmux)
+        files='.tmux.conf'
+        # tmux-project builds the sessions iTerm2 shows with -CC: local only.
+        if [[ "$profile" == local ]]; then
+          printf '%s\t%s\t%s\n' tmux "${NVIM_LINK_DIR}/tmux-project" 'tmux/tmux-project'
+        fi
+        ;;
       git) files='.gitconfig' ;;
       nvim)
         # Every profile gets the same init; it reads ~/.dotfiles-profile itself.

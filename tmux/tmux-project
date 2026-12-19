@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+# tmux-project [<project>] — builds or attaches a project's tmux session on
+# the default server and shows it in iTerm2 with tmux -CC (SPEC.md: tmux).
+# Without <project>, offers a menu: existing sessions first, then the bare
+# repositories under ~/<repos>/ that have no session. ~/.tmux-project-local
+# names <repos>, <projects> and the windows (CONTRACTS.md: tmux-project).
+set -euo pipefail
+
+LOCAL_FILE="${HOME}/.tmux-project-local"
+# The installer links this script from ~/.local/bin; the template sits at the
+# top of the repository, one level above the script.
+self="$0"
+[[ ! -L "$self" ]] || self="$(readlink "$self")"
+TEMPLATE="$(cd "$(dirname "$self")/.." && pwd)/.tmux-project-local.example"
+
+die() {
+  printf 'tmux-project: %s\n' "$1" >&2
+  exit 1
+}
+
+# Values reach tmux targets and the ssh command typed into a shell, so only
+# these characters are taken. tmux turns . and : in session names into _, so a
+# project name has neither.
+NAME_RE='^[A-Za-z0-9_][A-Za-z0-9._-]*$'
+PROJECT_RE='^[A-Za-z0-9_][A-Za-z0-9_-]*$'
+DIR_RE='^[A-Za-z0-9_][A-Za-z0-9._/-]*$'
+
+if [[ ! -f "$LOCAL_FILE" ]]; then
+  die "$LOCAL_FILE is missing; create it from the template and fill in the <...> values:
+  cp $TEMPLATE $LOCAL_FILE"
+fi
+
+# Read without evaluation: blank lines and lines starting with # are skipped;
+# every other line is two fields.
+repos='' projects=''
+window_names=() window_accounts=()
+lineno=0
+while IFS= read -r line || [[ -n "$line" ]]; do
+  lineno=$((lineno + 1))
+  read -r key value extra <<<"$line" || true
+  [[ -n "$key" && "$key" != \#* ]] || continue
+  where="$LOCAL_FILE line $lineno"
+  [[ -n "$value" && -z "$extra" ]] || die "$where: expected two fields, <name> <value>: $line"
+  case "$key" in
+    repos | projects)
+      [[ -z "${!key}" ]] || die "$where: $key is given twice"
+      [[ "$value" =~ $DIR_RE && "/$value/" != */../* ]] ||
+        die "$where: $key must be a directory under the home (letters, digits, . _ - /): $value"
+      printf -v "$key" '%s' "${value%/}"
+      ;;
+    *)
+      [[ "$key" =~ $NAME_RE ]] || die "$where: a window name holds only letters, digits, . _ -: $key"
+      [[ "$value" =~ $NAME_RE ]] || die "$where: an account holds only letters, digits, . _ -: $value"
+      window_names+=("$key")
+      window_accounts+=("$value")
+      ;;
+  esac
+done <"$LOCAL_FILE"
+[[ -n "$repos" ]] || die "$LOCAL_FILE has no repos line (see $TEMPLATE)"
+[[ -n "$projects" ]] || die "$LOCAL_FILE has no projects line (see $TEMPLATE)"
+REPOS_DIR="${HOME}/${repos}"
+[[ -d "$REPOS_DIR" ]] || die "$REPOS_DIR does not exist (repos in $LOCAL_FILE)"
+
+command -v tmux >/dev/null || die 'no tmux on PATH'
+# With no server running, list-sessions fails: there are no sessions.
+session_list="$(tmux list-sessions -F '#{session_name}' 2>/dev/null || true)"
+
+has_session() {
+  [[ -n "$session_list" ]] && grep -qxF -- "$1" <<<"$session_list"
+}
+
+# Builds the session: window repo in the bare repository, then one window per
+# local-file line. Each of those gets the ssh command typed into its shell, so
+# a dropped hop leaves the command in that shell's history. On the account,
+# tmux starts in ~/<projects>/<project>; when that is missing, it starts in
+# the home and shows that in its status line until a key is pressed. "$@" is
+# empty or the display command alike in sh, bash and zsh.
+create_session() {
+  local p="$1" i dir
+  # shellcheck disable=SC2088 # ~ is for the account's shell to expand
+  dir="~/${projects}/${p}"
+  tmux new-session -d -s "$p" -n repo -c "${REPOS_DIR}/${p}.git"
+  for ((i = 0; i < ${#window_names[@]}; i++)); do
+    tmux new-window -t "$p:" -n "${window_names[i]}"
+    tmux send-keys -t "$p:" -l "ssh -t ${window_accounts[i]}@localhost 'cd ${dir} || set -- \\; display -d 0 \"${dir} is missing\"; tmux new -A -s ${p} \"\$@\"'"
+    tmux send-keys -t "$p:" Enter
+  done
+  tmux select-window -t "$p:^"
+}
+
+if [[ $# -gt 1 ]]; then
+  die 'usage: tmux-project [<project>]'
+elif [[ $# -eq 1 ]]; then
+  project="$1"
+  if ! has_session "$project"; then
+    [[ "$project" =~ $PROJECT_RE ]] || die "a project name holds only letters, digits, _ -: $project"
+    [[ -d "${REPOS_DIR}/${project}.git" ]] ||
+      die "no session $project and no bare repository ${REPOS_DIR}/${project}.git"
+    create_session "$project"
+  fi
+else
+  choices=()
+  if [[ -n "$session_list" ]]; then
+    while IFS= read -r name; do
+      choices+=("$name")
+    done <<<"$session_list"
+  fi
+  sessions_count=${#choices[@]}
+  for dir in "$REPOS_DIR"/*.git; do
+    [[ -f "$dir/HEAD" ]] || continue
+    name="${dir##*/}"
+    name="${name%.git}"
+    has_session "$name" && continue
+    if [[ ! "$name" =~ $PROJECT_RE ]]; then
+      printf 'tmux-project: skipped %s: a project name holds only letters, digits, _ -\n' "$dir" >&2
+      continue
+    fi
+    choices+=("$name")
+  done
+  [[ ${#choices[@]} -gt 0 ]] || die "no sessions and no bare repositories in $REPOS_DIR"
+
+  for ((i = 0; i < ${#choices[@]}; i++)); do
+    [[ $i -ne 0 ]] || [[ $sessions_count -eq 0 ]] || printf 'Sessions:\n'
+    [[ $i -ne $sessions_count ]] || printf 'Repositories without a session:\n'
+    printf '  %d) %s\n' $((i + 1)) "${choices[i]}"
+  done
+  # Only a number from the list is taken, so a typo creates no session.
+  while :; do
+    printf 'Number: '
+    read -r answer || die 'no number given; no session was created'
+    if [[ "$answer" =~ ^[1-9][0-9]*$ ]] && [[ "$answer" -le ${#choices[@]} ]]; then
+      break
+    fi
+    printf 'tmux-project: not a number from the list: %s\n' "$answer" >&2
+  done
+  project="${choices[answer - 1]}"
+  [[ "$answer" -le $sessions_count ]] || create_session "$project"
+fi
+
+exec tmux -CC attach -t "$project"

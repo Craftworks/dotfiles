@@ -29,6 +29,59 @@ OS は自動で判定されるので、対話で選ぶのはプロファイル�
 
 macOS / Linux では、一部だけを入れられます（例: `./install.sh nvim zsh`）。プロファイルがまだ保存されていなければ尋ねます。指定できる名前は `./install.sh --help` で確認してください。
 
+## tmux のワークフローの準備（macOS の `local`）
+
+iTerm2 が `tmux -CC` で 1 つのアカウントの tmux に接続し、各タブから ssh でほかのアカウントの tmux に入る使い方の準備です。`<account>` は `tmux-project` を実行するアカウント、`<repos>` と `<projects>` は `~/.tmux-project-local` に書くディレクトリです。インストーラはここに書いたことを何もしません。
+
+前提:
+
+- [ ] 作業に使うほかのアカウントを作る。
+- [ ] システム設定の「リモートログイン」をオンにする。
+- [ ] iTerm2 を使うアカウントから `<account>@localhost` へ、`<account>` からほかの各アカウントの `@localhost` へ、鍵で ssh できるようにする（`ssh <account>@localhost true` がパスワードを聞かずに通る）。
+- [ ] それぞれのアカウントで `./install.sh` を `local` で実行する。
+- [ ] 通知は、ベルを鳴らすプログラムから届く。プログラムの側で、注意を引きたいときにベルを鳴らす設定にする（例: Claude Code の `preferredNotifChannel` を `terminal_bell` にする）。
+
+iTerm2 の全体の設定:
+
+- [ ] Applications in terminal may access clipboard: オン。
+- [ ] Mirror tmux paste buffer to local clipboard: オフ。iTerm2 が勧めてきても断る。
+- [ ] Allow sending of clipboard contents: Never。
+- [ ] Use "tmux" profile rather than profile of the connecting session: オフ。
+- [ ] Open tmux windows as: Tabs in the attaching window。
+- [ ] Native full screen windows: 既定（オン）のまま。
+- [ ] macOS のシステム設定で、iTerm2 の通知を許可する。
+
+iTerm2 の Default プロファイル（`server` への ssh にも使う）:
+
+- [ ] Notification Center Alerts: オン。Filter Alerts で "Send escape sequence-generated alerts" をオン、"Bell" をオフ。
+- [ ] Silence bell: オフ。Show bell icon in tabs: オン。
+- [ ] Font: MesloLGS Nerd Font。サイズは画面に合わせる（小さい画面で 3 つのペインを並べるなら小さめ）。
+- [ ] Left Option key: Esc+。Right Option key: Normal。
+- [ ] Report keys using CSI u: オフ（既定）。
+
+iTerm2 の `tmux-project` プロファイル:
+
+- [ ] Default プロファイルを複製し、Command を `ssh -t <account>@localhost tmux-project` にする。
+- [ ] Window Type を Full Screen にする。
+
+`<account>` で:
+
+- [ ] `~/.tmux-project-local` をテンプレートから作り、`<...>` を書き換える。
+
+  ```sh
+  cp .tmux-project-local.example ~/.tmux-project-local
+  ```
+
+- [ ] `~/<repos>/` にプロジェクトの bare リポジトリ（`<project>.git`）を置く。ほかの各アカウントでは、作業ツリーを `~/<projects>/<project>` に置く。
+
+インストールの後:
+
+- [ ] 各アカウントで `tmux -V` が [SPEC.md](SPEC.md) の「tmux」にある版以降を示す（macOS の tmux は、上の「インストール」のとおり Homebrew で入れる）。
+
+注意:
+
+- `<account>` で `tmux new -A -s <project>` を実行しない。`-CC` で表示しているセッションそのものに入ってしまう。
+
 ## マシン固有の上書き
 
 - zsh: `~/.zshrc-local` を作ると、`.zshrc` の最後に読み込まれます。`~/.zshenv-local` は `.zshenv` の最後に読み込まれます（非対話シェルでも読まれるので、PATH の設定だけを書きます）。

@@ -732,23 +732,26 @@ fake_tmux() {
   fake_command tmux "[ \"\$1\" = -V ] && [ -n '$1' ] && echo '$1'; exit 0"
 }
 
-@test "tmux on macOS with tmux 3.7 links ~/.tmux.conf and gives no advice" {
+@test "tmux on macOS local with tmux 3.7 links ~/.tmux.conf and tmux-project, with no advice" {
   echo local >"$PROFILE"
   fake_tmux 'tmux 3.7'
 
   run install_named tmux
 
   [ "$status" -eq 0 ]
-  diff <(echo .tmux.conf) <(home_links)
+  diff <(printf '%s\n' .local/bin/tmux-project .tmux.conf) <(home_links)
   [ "$(readlink "$TEST_HOME/.tmux.conf")" = "$REPO/.tmux.conf" ]
+  [ "$(readlink "$TEST_HOME/.local/bin/tmux-project")" = "$REPO/tmux/tmux-project" ]
   assert_output_lacks 'brew'
   assert_output_contains 'complete — profile=local os=darwin'
 }
 
-# The other named settings, ~/.tmux.conf included, are all linked.
+# The other named settings, ~/.tmux.conf and tmux-project included, are all
+# linked.
 assert_local_links_without_tmux_binary() {
   diff <(printf '%s\n' .bash_aliases .bash_aliases-darwin .bash_profile .bashrc .bashrc-darwin \
-    .git-completion.bash .git-prompt.sh .gitconfig .lscolors .tmux.conf .zprofile .zshenv .zshrc) <(home_links)
+    .git-completion.bash .git-prompt.sh .gitconfig .local/bin/tmux-project .lscolors .tmux.conf \
+    .zprofile .zshenv .zshrc) <(home_links)
 }
 
 @test "macOS tmux that reports no version: other settings installed, brew install advised, non-zero exit" {
@@ -819,7 +822,8 @@ fake_tmux_release() {
 }
 
 # assert_pinned_tmux <asset arch> — downloaded for that architecture, unpacked
-# to the versioned directory and linked, next to ~/.tmux.conf.
+# to the versioned directory and linked, next to ~/.tmux.conf; server gets no
+# tmux-project.
 assert_pinned_tmux() {
   grep -qF "/tmux/tmux-builds/releases/download/v$TMUX_VERSION/tmux-$TMUX_VERSION-linux-$1.tar.gz" "$CURL_LOG"
   [ -x "$TMUX_DIR/tmux" ]

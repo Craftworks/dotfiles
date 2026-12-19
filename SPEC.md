@@ -29,7 +29,7 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 | `bash` | bash の起動ファイルとエイリアス（OS 別を含む）。`local` では git のプロンプトと補完も | すべて |
 | `zsh` | `.zshenv` / `.zprofile` / `.zshrc` / `.lscolors` | `portable`、`local` |
 | `nvim` | Neovim、`nvim` / `vi` コマンド、`init.vim`。`portable` 以外ではプラグインも。macOS の `local` では Nerd Font も | すべて |
-| `tmux` | `.tmux.conf`。Linux では tmux 本体も（macOS は Homebrew の tmux を使います） | `local`、`server` |
+| `tmux` | `.tmux.conf`。Linux では tmux 本体も。`local` では `tmux-project` も | `local`、`server` |
 | `lazygit` | lazygit 本体（バージョン固定）とその設定（更新を確かめず、編集のキーで Neovim を開く） | `local`、`server` |
 | `git` | `.gitconfig` | `local` |
 
@@ -104,6 +104,16 @@ macOS では Homebrew で入れた tmux（3.7 以降）を使い、インスト�
 配色は nord（24 ビット色）です。ステータス行は下にあり、左にセッション名、続いてウィンドウの一覧（`番号:名前`、今のウィンドウは水色）、右に `ユーザー@ホスト` と日付、曜日、時刻（`19(Sat) 20:30:28`、毎秒更新）を出します。ベルが鳴ったウィンドウはオレンジになり、名前の後ろに ` !` が付きます。
 
 ペインの上の枠には、プログラムが付けたタイトル（無ければコマンド名）を出します。今のペインは枠の色で分かります。
+
+### `tmux-project`（macOS の `local`）
+
+`tmux-project` は、プロジェクトのセッションを作るか、あればそれに接続し、`tmux -CC` で iTerm2 のタブとして出します。iTerm2 のプロファイルのコマンド `ssh -t <account>@localhost tmux-project`（`<account>` は `tmux-project` を実行するアカウント）から起動します。
+
+- 引数が無ければメニューを出します。先に既存のセッション、続いて `~/<repos>/` の bare リポジトリのうちセッションの無いもの（名前から `.git` を除いたもの）です。`tmux-project <project>` はメニューを飛ばします。
+- 新しいセッションは、最初のウィンドウ `repo` が `~/<repos>/<project>.git` のシェルです。続いて `~/.tmux-project-local` に書いたウィンドウを、書いた順に作ります。それぞれのウィンドウは、書いたアカウントの素の tmux のセッション `<project>` に ssh で入ります。そのアカウントでは `~/<projects>/<project>` で始まり、そのディレクトリが無ければホームで始まって、そのことをステータス行に出します。
+- ディレクトリとウィンドウは `~/.tmux-project-local` に書きます（作り方は [README.md](README.md)）。
+
+`server` には `tmux-project` はありません。ssh の後に `tmux new -A -s <name>` を入力します。`Ctrl-t S` と `Ctrl-t G` は同じように使えます。
 
 ### 制限
 
