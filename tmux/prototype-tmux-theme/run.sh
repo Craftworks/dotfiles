@@ -1,27 +1,25 @@
 #!/usr/bin/env bash
-# PROTOTYPE, throwaway (issue #79): what should the tmux status line, colours
-# and pane borders look like?
+# PROTOTYPE, throwaway (issue #79), round 2: the status line in nord.
 #
-# Plan: three structurally different looks (A, B, C) x three palettes, switched
-# live in one tmux session that has the side-pane layout from #74.
+# Settled in round 1: bar at the bottom, nord colours, the active pane shown by
+# its border colour. Left to choose here, by seeing it:
+#   - how the session name stands out from the window list
+#   - how a window with a bell is marked
+#   - whether pane borders carry a title
 #
-#   bash run.sh          start (or reattach to) the prototype session
+#   bash run.sh          start a fresh prototype session (ends a previous one)
 #   bash run.sh clean    end it and delete ~/.cache/tmux-prototype-79
 #
-# Keys (prefix is Ctrl-t, as decided in #70):
-#   Ctrl-t V   next look        A: bottom bar, minimal
-#                               B: top bar, a title on every pane border
-#                               C: bottom bar in blocks, inactive panes dimmed
-#   Ctrl-t P   next palette     nord (as .lscolors) / prompt (zsh prompt's
-#                               256 colours) / ansi (iTerm2's own palette)
-#   Ctrl-t B   ring the bell in window 1 a second later (switch away first
-#              to see the bell flag; the look of that flag is part of the
-#              question, #72)
+# Keys (prefix is Ctrl-t, as decided in #70; capital letters need Shift):
+#   Ctrl-t N   next session-name style   (1 frost block, 2 blue block, 3 purple text)
+#   Ctrl-t A   next bell style           (1 purple, 2 soft red, 3 orange);
+#              rings the bell in window agent-2 so the mark shows
+#   Ctrl-t T   pane-border titles on/off
+#   Ctrl-t B   ring the bell in agent-2 again (after visiting it)
+# The current choice is shown for 3 seconds after each switch.
 #
 # Nothing is installed. tmux runs on a server of its own (-L proto79) with a
-# temporary config, so ~/.tmux.conf and other sessions are not touched. It
-# can be run plainly in iTerm2, inside a tmux -CC tab (as the inner tmux of the
-# real setup), or copied to a server.
+# temporary config, so ~/.tmux.conf and other sessions are not touched.
 set -euo pipefail
 
 base="$HOME/.cache/tmux-prototype-79"
@@ -32,22 +30,17 @@ t() { tmux -u -L "$sock" -f "$base/tmux.conf" "$@"; }
 
 command -v tmux >/dev/null || die "tmux is not installed (macOS: brew install tmux)"
 
+tmux -L "$sock" kill-server 2>/dev/null || true
+rm -rf "$base"
 if [[ ${1:-} == clean ]]; then
-  tmux -L "$sock" kill-server 2>/dev/null || true
-  rm -rf "$base"
   echo "prototype: cleaned up"
   exit
 fi
 [[ $# -eq 0 ]] || die "usage: bash run.sh [clean]"
 [[ -z ${TMUX:-} ]] || die "run this outside tmux (an iTerm2 tmux -CC tab is fine)"
 
-if t has-session -t demo 2>/dev/null; then
-  exec tmux -u -L "$sock" attach -t demo
-fi
-
 mkdir -p "$base/practice/src"
 
-# --- practice files for the panes ------------------------------------------
 cat > "$base/practice/src/app.py" <<'PY'
 def parse(line):
     key, _, value = line.partition("=")
@@ -80,115 +73,78 @@ printf '  \033[2mEdit\033[0m src/app.py:2\n'
 printf '  \033[32m+    if line.lstrip().startswith("#"):\033[0m\n'
 printf '  \033[32m+        return None\033[0m\n'
 printf '  \033[31m-    key, _, value = line.partition("=")\033[0m\n\n'
-printf '  Done. Comment lines are now skipped.\n\n'
-printf '\033[38;5;245m╭──────────────────────────────╮\033[0m\n'
-printf '\033[38;5;245m│\033[0m > \033[7m \033[0m                          \033[38;5;245m│\033[0m\n'
-printf '\033[38;5;245m╰──────────────────────────────╯\033[0m\n'
+printf '  Done. Comment lines are now skipped.\n'
 exec sleep 1000000
 EOF
 chmod +x "$base/fake-agent.sh"
 
-# --- looks and palettes ----------------------------------------------------
-# apply.sh writes a config for the current look and palette and sources it.
-# Every look sets every option it touches, so switching never leaves options
-# behind from the previous look.
+# apply.sh rewrites the status options for the current choices and sources
+# them. Every option it touches is set on every run.
 cat > "$base/apply.sh" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 base="$(cd "$(dirname "$0")" && pwd)"
 sock=$1 what=${2:-}
-looks=(A B C) palettes=(nord prompt ansi)
-look=$(cat "$base/look" 2>/dev/null || echo A)
-pal=$(cat "$base/palette" 2>/dev/null || echo nord)
-next() { local cur=$1; shift; local a=("$@") i; for i in "${!a[@]}"; do [[ ${a[$i]} == "$cur" ]] && { echo "${a[$(( (i + 1) % ${#a[@]} ))]}"; return; }; done; echo "${a[0]}"; }
+st() { cat "$base/$1" 2>/dev/null || echo "$2"; }
+session=$(st session 1) bell=$(st bell 1) titles=$(st titles off)
 case $what in
-  look) look=$(next "$look" "${looks[@]}") ;;
-  palette) pal=$(next "$pal" "${palettes[@]}") ;;
+  session) session=$(( session % 3 + 1 )) ;;
+  bell) bell=$(( bell % 3 + 1 )) ;;
+  titles) [[ $titles == on ]] && titles=off || titles=on ;;
 esac
-echo "$look" > "$base/look"; echo "$pal" > "$base/palette"
+echo "$session" > "$base/session"; echo "$bell" > "$base/bell"; echo "$titles" > "$base/titles"
 
-case $pal in
-  nord)   bar=#3b4252 fg=#d8dee9 dim=#7b88a1 acc=#88c0d0 accfg=#2e3440 bell=#ebcb8b bellfg=#2e3440 border=#434c5e active=#88c0d0 shade=#262a33 ;;
-  prompt) bar=colour236 fg=colour250 dim=colour245 acc=colour31 accfg=colour255 bell=colour173 bellfg=colour16 border=colour238 active=colour31 shade=colour234 ;;
-  ansi)   bar=default fg=default dim=brightblack acc=blue accfg=black bell=yellow bellfg=black border=brightblack active=blue shade=default ;;
+# nord: polar night #2e3440 #3b4252 #434c5e #4c566a, snow #d8dee9 #eceff4,
+# frost #8fbcbb #88c0d0 #81a1c1 #5e81ac, aurora #bf616a #d08770 #ebcb8b #a3be8c #b48ead
+bar=#3b4252 fg=#d8dee9 dim=#7b88a1 cur=#88c0d0 border=#434c5e
+
+case $session in
+  1) sstyle='bg=#4c566a,fg=#8fbcbb,bold' sname='frost block' ;;
+  2) sstyle='bg=#5e81ac,fg=#eceff4,bold' sname='blue block' ;;
+  3) sstyle='fg=#b48ead,bold'            sname='purple text' ;;
+esac
+case $bell in
+  1) bstyle='bg=#b48ead,fg=#2e3440,bold' bname='purple' ;;
+  2) bstyle='bg=#bf616a,fg=#eceff4,bold' bname='soft red' ;;
+  3) bstyle='bg=#d08770,fg=#2e3440,bold' bname='orange' ;;
 esac
 
-case $look in
-  A) name='bottom bar, minimal' ;;
-  B) name='top bar, pane titles on borders' ;;
-  C) name='bottom blocks, inactive panes dimmed' ;;
-esac
+cat > "$base/current.conf" <<CONF
+set -g status on
+set -g status-position bottom
+set -g status-justify left
+set -g status-style 'bg=$bar,fg=$fg'
+set -g status-left-length 40
+set -g status-right-length 60
+set -g status-left '#[$sstyle] #S #[default] '
+set -g status-right '#[fg=$dim]#(whoami)@#h  #[fg=$fg]%-m/%-d %a %H:%M '
+set -g window-status-separator ''
+set -g window-status-format ' #I:#W#{?window_bell_flag, !,} '
+set -g window-status-current-format '#[fg=$cur,bold] #I:#W '
+set -g window-status-style 'fg=$dim'
+set -g window-status-current-style 'default'
+set -g window-status-bell-style '$bstyle'
+set -g message-style 'bg=#4c566a,fg=#eceff4'
+set -g mode-style 'bg=#4c566a,fg=#eceff4'
+set -g pane-border-lines single
+set -g pane-border-style 'fg=$border'
+set -g pane-active-border-style 'fg=$cur'
+set -g pane-border-status $([[ $titles == on ]] && echo top || echo off)
+set -g pane-border-format '#{?pane_active,#[fg=$cur bold],#[fg=$dim]} #{pane_current_command}#{?#{!=:#{pane_title},#{host}},: #{pane_title},} '
+CONF
 
-conf=$base/current.conf
-{
-  echo "set -g status on"
-  echo "set -g status-left-length 40"
-  echo "set -g status-right-length 60"
-  echo "set -g message-style 'bg=$acc,fg=$accfg'"
-  echo "set -g mode-style 'bg=$acc,fg=$accfg'"
-  echo "set -g pane-border-lines single"
-  echo "set -g window-status-separator ''"
-  # The bell flag stands out the same way in every look; only its shape differs.
-  echo "set -g window-status-bell-style 'bg=$bell,fg=$bellfg,bold'"
-  case $look in
-    A)
-      echo "set -g status-position bottom"
-      echo "set -g status-justify left"
-      echo "set -g status-style 'bg=$bar,fg=$fg'"
-      echo "set -g status-left '#[fg=$acc,bold] #S #[default]'"
-      echo "set -g status-right '#[fg=$dim]#(whoami)@#h '"
-      echo "set -g window-status-format ' #I:#W#{?window_bell_flag, !,} '"
-      echo "set -g window-status-current-format '#[fg=$acc,bold] #I:#W '"
-      echo "set -g window-status-style 'fg=$dim'"
-      echo "set -g window-status-current-style 'default'"
-      echo "set -g pane-border-status off"
-      echo "set -g pane-border-style 'fg=$border'"
-      echo "set -g pane-active-border-style 'fg=$active'"
-      echo "set -g window-style 'default'"
-      echo "set -g window-active-style 'default'"
-      ;;
-    B)
-      echo "set -g status-position top"
-      echo "set -g status-justify left"
-      echo "set -g status-style 'bg=default,fg=$dim'"
-      echo "set -g status-left '#[fg=$acc,bold]#S #[default]'"
-      echo "set -g status-right ''"
-      echo "set -g window-status-format ' #W#{?window_bell_flag, !,} '"
-      echo "set -g window-status-current-format '#[fg=$fg,bold,underscore] #W #[default]'"
-      echo "set -g window-status-style 'fg=$dim'"
-      echo "set -g window-status-current-style 'default'"
-      echo "set -g pane-border-status top"
-      echo "set -g pane-border-format '#{?pane_active,#[fg=$acc bold],#[fg=$dim]} #{pane_current_command}#{?#{!=:#{pane_title},#{host}},: #{pane_title},} '"
-      echo "set -g pane-border-style 'fg=$border'"
-      echo "set -g pane-active-border-style 'fg=$active'"
-      echo "set -g window-style 'default'"
-      echo "set -g window-active-style 'default'"
-      ;;
-    C)
-      echo "set -g status-position bottom"
-      echo "set -g status-justify centre"
-      echo "set -g status-style 'bg=$bar,fg=$fg'"
-      echo "set -g status-left '#[bg=$acc,fg=$accfg,bold] #S #[default]'"
-      echo "set -g status-right '#[fg=$dim]#h #[bg=$acc,fg=$accfg] %H:%M '"
-      echo "set -g window-status-format ' #I #W#{?window_bell_flag, !,} '"
-      echo "set -g window-status-current-format '#[bg=$fg,fg=$bar,bold] #I #W '"
-      echo "set -g window-status-style 'fg=$dim'"
-      echo "set -g window-status-current-style 'default'"
-      echo "set -g pane-border-status off"
-      echo "set -g pane-border-style 'fg=$shade,bg=$shade'"
-      echo "set -g pane-active-border-style 'fg=$shade,bg=$shade'"
-      echo "set -g window-style 'bg=$shade'"
-      echo "set -g window-active-style 'bg=default'"
-      ;;
-  esac
-} > "$conf"
+tmux -L "$sock" source-file "$base/current.conf" \; \
+  display-message -d 3000 "PROTOTYPE  session: $session $sname  /  bell: $bell $bname  /  border titles: $titles    [Ctrl-t N, Ctrl-t A, Ctrl-t T]"
 
-tmux -L "$sock" source-file "$conf" \; \
-  display-message -d 3000 "PROTOTYPE look $look ($name) / palette $pal   [Ctrl-t V look, Ctrl-t P palette, Ctrl-t B bell]"
+# Show the bell style on a window that is not on screen.
+if [[ $what == bell || $what == bell-again || -z $what ]]; then
+  tty=$(tmux -L "$sock" display -p -t demo:1.0 '#{pane_tty}')
+  (sleep 0.5; printf '\a' > "$tty") &
+fi
 EOF
 chmod +x "$base/apply.sh"
 
-# --- base config (the decisions so far; not part of the question) ----------
+# Base config: the decisions so far, not part of the question.
 cat > "$base/tmux.conf" <<EOF
 set -g prefix C-t
 unbind C-b
@@ -202,13 +158,12 @@ set -g mouse on
 set -s extended-keys on
 set -g focus-events on
 set -g history-limit 10000
-set -g display-time 3000
-bind V run-shell "bash '$base/apply.sh' $sock look"
-bind P run-shell "bash '$base/apply.sh' $sock palette"
-bind B run-shell -b "sleep 1; printf '\\\\a' > \"\\\$(tmux -L $sock display -p -t demo:1.0 '##{pane_tty}')\""
+bind N run-shell "bash '$base/apply.sh' $sock session"
+bind A run-shell "bash '$base/apply.sh' $sock bell"
+bind T run-shell "bash '$base/apply.sh' $sock titles"
+bind B run-shell "bash '$base/apply.sh' $sock bell-again"
 EOF
 
-# --- the session: side-pane layout (#74), plus two more agent windows ------
 editor="less"
 command -v nvim >/dev/null && editor="nvim"
 cd "$base/practice"
