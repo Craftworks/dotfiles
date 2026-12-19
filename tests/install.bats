@@ -274,39 +274,17 @@ assert_portable_install() {
   diff <(echo .screenrc) <(home_links)
 }
 
-@test "cursor is reported as skipped while its files are not in the repo" {
-  [ ! -e "$REPO/cursor" ] || skip "cursor files are in the repo"
-  echo local >"$PROFILE"
-
-  run install_named cursor
-
-  [ "$status" -eq 0 ]
-  assert_output_contains 'skip cursor (cursor/ not in repo yet)'
-  assert_output_contains 'installed settings: none'
-  assert_output_contains 'skipped settings (files not in repo): cursor'
-  [ -z "$(home_links)" ]
-}
-
 @test "--help and -h list the settings and change nothing" {
   local flag setting
   for flag in --help -h; do
     run install_named zsh "$flag"
 
     [ "$status" -eq 0 ]
-    for setting in bash zsh screen git nvim cursor; do
+    for setting in bash zsh screen git nvim; do
       grep -qE "^  $setting " <<<"$output"
     done
     [ -z "$(ls -A "$TEST_HOME")" ]
   done
-}
-
-@test "--help says cursor is skipped while its files are not in the repo" {
-  [ ! -e "$REPO/cursor" ] || skip "cursor files are in the repo"
-
-  run install_named --help
-
-  [ "$status" -eq 0 ]
-  assert_output_contains 'Cursor settings and keybindings (not in the repo yet, so skipped)'
 }
 
 @test "an unknown name stops the run even when other names are valid" {
@@ -315,7 +293,7 @@ assert_portable_install() {
   run install_named zsh vim
 
   [ "$status" -ne 0 ]
-  assert_output_contains "'vim' is not a setting name; use one of: bash zsh screen git nvim cursor"
+  assert_output_contains "'vim' is not a setting name; use one of: bash zsh screen git nvim (see"
   assert_output_contains 'Nothing was changed'
   [ -z "$(home_links)" ]
 }
@@ -731,7 +709,7 @@ assert_no_font_step() {
 @test "no font outside macOS local with nvim" {
   fake_font_release
 
-  run install_named bash zsh screen git cursor
+  run install_named bash zsh screen git
   assert_no_font_step
 
   echo portable >"$PROFILE"

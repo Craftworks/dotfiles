@@ -15,7 +15,7 @@ Craftworks の個人用 dotfiles です。自分の Mac / Windows / Linux サー
 | プロファイル | Linux | macOS | Windows |
 |--------------|-------|-------|---------|
 | `portable` | 最小限の shell 設定（bash / zsh）、Neovim（プラグインなし） | 同左 | PowerShell profile、Neovim（プラグインなし） |
-| `local` | shell 設定（bash / zsh）、screen、Neovim + プラグイン、Cursor 設定 | shell 設定（bash / zsh。brew / muse / Claude 関連を含む）、screen、Neovim + プラグイン、Nerd Font、Neovide（任意）、Cursor 設定 | PowerShell profile、git、Neovim + プラグイン、Cursor 設定 |
+| `local` | shell 設定（bash / zsh）、screen、Neovim + プラグイン | shell 設定（bash / zsh。brew / muse / Claude 関連を含む）、screen、Neovim + プラグイン、Nerd Font、Neovide（任意） | PowerShell profile、git、Neovim + プラグイン |
 | `server` | screen、最小限の bash、Neovim + プラグイン | 選べません | 選べません |
 
 選んだプロファイルは `~/.dotfiles-profile` に保存され、Neovim の設定もこれを読みます。
@@ -31,7 +31,6 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 | `nvim` | Neovim、`nvim` / `vi` コマンド、`init.vim`。`portable` 以外ではプラグインも。macOS の `local` では Nerd Font も | すべて |
 | `screen` | `.screenrc` | `local`、`server` |
 | `git` | `.gitconfig` | `local` |
-| `cursor` | Cursor の設定とキーバインド（[まだ用意していません](https://github.com/Craftworks/dotfiles/issues/5)） | `local` |
 
 ## シェル
 
@@ -68,7 +67,3 @@ git の状態は文字で表示します（`M` 変更、`S` ステージ済み�
 ## GNU screen
 
 macOS の `local` と Linux の `server` では `.screenrc` を入れます。
-
-## Cursor
-
-`local` で Cursor の設定とキーバインドを入れる予定ですが、まだ用意していません（[#5](https://github.com/Craftworks/dotfiles/issues/5)）。rules と skills は別のリポジトリで管理しています。

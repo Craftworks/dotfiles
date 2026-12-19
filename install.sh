@@ -95,7 +95,7 @@ dotfiles_detect_os() {
 }
 
 # Every setting name (GLOSSARY: セッティング), in the order they are installed.
-ALL_SETTINGS='bash zsh screen git nvim cursor'
+ALL_SETTINGS='bash zsh screen git nvim'
 
 dotfiles_profile_settings() {
   case "$1" in
@@ -112,15 +112,6 @@ dotfiles_setting_summary() {
     screen) printf '%s\n' '.screenrc' ;;
     git) printf '%s\n' '.gitconfig' ;;
     nvim) printf '%s\n' 'pinned Neovim, nvim and vi links, init.vim (local, server: plugins; macOS local: Nerd Font)' ;;
-    cursor)
-      # The OS only picks the destination, so any Unix one tells whether
-      # there is anything to link.
-      if [[ -n "$(dotfiles_plan_cursor_links darwin 2>/dev/null)" ]]; then
-        printf '%s\n' 'Cursor settings and keybindings'
-      else
-        printf '%s\n' 'Cursor settings and keybindings (not in the repo yet, so skipped)'
-      fi
-      ;;
   esac
 }
 
@@ -276,10 +267,6 @@ dotfiles_plan_links() {
         printf '%s\t%s\t%s\n' nvim "${XDG_CONFIG_HOME:-${HOME}/.config}/nvim/init.vim" 'nvim/init.vim'
         continue
         ;;
-      cursor)
-        dotfiles_plan_cursor_links "$os"
-        continue
-        ;;
     esac
 
     for rel in $files; do
@@ -290,39 +277,6 @@ dotfiles_plan_links() {
       printf '%s\t%s\t%s\n' "$setting" "${HOME}/${rel}" "$rel"
     done
   done
-}
-
-dotfiles_plan_cursor_links() {
-  local os="$1"
-  local settings_repo="${DOTFILES_ROOT}/cursor/settings.json"
-  local keybind_repo="${DOTFILES_ROOT}/cursor/keybindings.json"
-  local settings_home keybind_home
-
-  if [[ ! -f "$settings_repo" && ! -f "$keybind_repo" ]]; then
-    dotfiles_msg 'dotfiles install: plan — skip cursor (cursor/ not in repo yet)'
-    return 0
-  fi
-
-  case "$os" in
-    darwin)
-      settings_home="${HOME}/Library/Application Support/Cursor/User/settings.json"
-      keybind_home="${HOME}/Library/Application Support/Cursor/User/keybindings.json"
-      ;;
-    linux)
-      settings_home="${HOME}/.config/Cursor/User/settings.json"
-      keybind_home="${HOME}/.config/Cursor/User/keybindings.json"
-      ;;
-    *)
-      return 0
-      ;;
-  esac
-
-  if [[ -f "$settings_repo" ]]; then
-    printf '%s\t%s\t%s\n' cursor "$settings_home" 'cursor/settings.json'
-  fi
-  if [[ -f "$keybind_repo" ]]; then
-    printf '%s\t%s\t%s\n' cursor "$keybind_home" 'cursor/keybindings.json'
-  fi
 }
 
 # dotfiles_report_settings <settings> <plan>
