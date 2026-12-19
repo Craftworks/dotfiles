@@ -273,7 +273,7 @@ assert_portable_install() {
   run install_named screen
 
   [ "$status" -ne 0 ]
-  assert_output_contains "'screen' is not a setting name; use one of: bash zsh tmux git nvim (see"
+  assert_output_contains "'screen' is not a setting name; use one of: bash zsh tmux lazygit git nvim (see"
   assert_output_contains 'Nothing was changed'
   [ -z "$(home_links)" ]
   diff <(echo server) "$PROFILE"
@@ -285,7 +285,7 @@ assert_portable_install() {
     run install_named zsh "$flag"
 
     [ "$status" -eq 0 ]
-    for setting in bash zsh tmux git nvim; do
+    for setting in bash zsh tmux lazygit git nvim; do
       grep -qE "^  $setting " <<<"$output"
     done
     [ -z "$(ls -A "$TEST_HOME")" ]
@@ -298,7 +298,7 @@ assert_portable_install() {
   run install_named zsh vim
 
   [ "$status" -ne 0 ]
-  assert_output_contains "'vim' is not a setting name; use one of: bash zsh tmux git nvim (see"
+  assert_output_contains "'vim' is not a setting name; use one of: bash zsh tmux lazygit git nvim (see"
   assert_output_contains 'Nothing was changed'
   [ -z "$(home_links)" ]
 }
@@ -787,30 +787,35 @@ assert_local_links_without_tmux_binary() {
   assert_output_lacks 'complete — profile='
 }
 
+# fake_release <pin key> — curl serves an archive built here from the files in
+# RELEASE and logs each call; sha256sum answers with the pin <pin key> for
+# exactly that archive.
+fake_release() {
+  CURL_LOG="$BATS_TEST_TMPDIR/curl-calls"
+  ARCHIVE="$BATS_TEST_TMPDIR/release.tar.gz"
+  (cd "$RELEASE" && tar -czf "$ARCHIVE" *)
+  cp "$ARCHIVE" "$BATS_TEST_TMPDIR/pinned.tar.gz"
+
+  fake_command sha256sum "sha=0000
+cmp -s \"\$1\" '$BATS_TEST_TMPDIR/pinned.tar.gz' && sha='$(pin "$1")'
+echo \"\$sha  -\""
+  fake_command curl "echo \"\$*\" >>'$CURL_LOG'
+while [ \$# -gt 1 ]; do [ \"\$1\" != -o ] || cp '$ARCHIVE' \"\$2\"; shift; done
+printf 200"
+}
+
 # fake_tmux_release <pin suffix> — a Linux server where tmux is all there is to
-# download. curl serves an archive built here that, like the real one, holds
-# only the file tmux, and logs each call; sha256sum answers with the pin
-# TMUX_SHA256_<pin suffix> for exactly that archive.
+# download; the archive, like the real one, holds only the file tmux.
 fake_tmux_release() {
   TMUX_VERSION="$(pin TMUX_VERSION)"
   TMUX_DIR="$TEST_HOME/.local/tmux/$TMUX_VERSION"
-  CURL_LOG="$BATS_TEST_TMPDIR/curl-calls"
   RELEASE="$BATS_TEST_TMPDIR/release"
-  ARCHIVE="$BATS_TEST_TMPDIR/tmux.tar.gz"
   echo server >"$PROFILE"
 
   mkdir "$RELEASE"
   printf '#!/bin/sh\necho "tmux %s"\n' "$TMUX_VERSION" >"$RELEASE/tmux"
   chmod +x "$RELEASE/tmux"
-  (cd "$RELEASE" && tar -czf "$ARCHIVE" tmux)
-  cp "$ARCHIVE" "$BATS_TEST_TMPDIR/pinned.tar.gz"
-
-  fake_command sha256sum "sha=0000
-cmp -s \"\$1\" '$BATS_TEST_TMPDIR/pinned.tar.gz' && sha='$(pin "TMUX_SHA256_$1")'
-echo \"\$sha  -\""
-  fake_command curl "echo \"\$*\" >>'$CURL_LOG'
-while [ \$# -gt 1 ]; do [ \"\$1\" != -o ] || cp '$ARCHIVE' \"\$2\"; shift; done
-printf 200"
+  fake_release "TMUX_SHA256_$1"
 }
 
 # assert_pinned_tmux <asset arch> — downloaded for that architecture, unpacked
@@ -871,4 +876,98 @@ assert_pinned_tmux() {
   assert_output_contains 'stopped at the tmux step'
   [ ! -e "$TEST_HOME/.local/tmux" ] || [ -z "$(ls -A "$TEST_HOME/.local/tmux")" ]
   [ ! -e "$TEST_HOME/.local/bin/tmux" ]
+}
+
+# fake_lazygit_release <pin suffix> [profile] — lazygit is all there is to
+# download (profile local unless given); the archive, like the real one, holds
+# LICENSE, README.md and lazygit. git on PATH is new enough unless a test
+# replaces it.
+fake_lazygit_release() {
+  LAZYGIT_VERSION="$(pin LAZYGIT_VERSION)"
+  LAZYGIT_DIR="$TEST_HOME/.local/lazygit/$LAZYGIT_VERSION"
+  RELEASE="$BATS_TEST_TMPDIR/release"
+  echo "${2:-local}" >"$PROFILE"
+  fake_command git "echo 'git version 2.32.0'"
+
+  mkdir "$RELEASE"
+  printf '#!/bin/sh\necho "version=%s"\n' "$LAZYGIT_VERSION" >"$RELEASE/lazygit"
+  chmod +x "$RELEASE/lazygit"
+  echo 'license' >"$RELEASE/LICENSE"
+  echo 'readme' >"$RELEASE/README.md"
+  fake_release "LAZYGIT_SHA256_$1"
+}
+
+# assert_pinned_lazygit <asset os_arch> <config path under HOME> — downloaded
+# for that OS and architecture, unpacked to the versioned directory and linked,
+# and the config linked at that path; nothing else.
+assert_pinned_lazygit() {
+  grep -qF "/jesseduffield/lazygit/releases/download/v$LAZYGIT_VERSION/lazygit_${LAZYGIT_VERSION}_$1.tar.gz" "$CURL_LOG"
+  [ -x "$LAZYGIT_DIR/lazygit" ]
+  diff <(printf '%s\n' "$2" .local/bin/lazygit | LC_ALL=C sort) <(home_links)
+  [ "$(readlink "$TEST_HOME/.local/bin/lazygit")" = "$LAZYGIT_DIR/lazygit" ]
+  [ "$(readlink "$TEST_HOME/$2")" = "$REPO/lazygit/config.yml" ]
+}
+
+@test "lazygit on Linux x86_64 installs the pinned build and links the config under ~/.config" {
+  fake_os Linux x86_64
+  fake_lazygit_release linux_x86_64 server
+
+  run install_named lazygit
+
+  [ "$status" -eq 0 ]
+  assert_pinned_lazygit linux_x86_64 .config/lazygit/config.yml
+  assert_output_lacks 'warning'
+}
+
+@test "lazygit on Linux aarch64 installs the pinned arm64 build" {
+  fake_os Linux aarch64
+  fake_lazygit_release linux_arm64
+
+  run install_named lazygit
+
+  [ "$status" -eq 0 ]
+  assert_pinned_lazygit linux_arm64 .config/lazygit/config.yml
+}
+
+@test "lazygit on macOS arm64 installs the pinned build and links the config under Application Support" {
+  fake_lazygit_release darwin_arm64
+
+  run install_named lazygit
+
+  [ "$status" -eq 0 ]
+  assert_pinned_lazygit darwin_arm64 'Library/Application Support/lazygit/config.yml'
+}
+
+@test "lazygit on macOS x86_64 installs the pinned x86_64 build" {
+  fake_os Darwin x86_64
+  fake_lazygit_release darwin_x86_64
+
+  run install_named lazygit
+
+  [ "$status" -eq 0 ]
+  assert_pinned_lazygit darwin_x86_64 'Library/Application Support/lazygit/config.yml'
+}
+
+@test "lazygit links its config under XDG_CONFIG_HOME when that is set, as lazygit reads it" {
+  fake_lazygit_release darwin_arm64
+
+  run env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" XDG_CONFIG_HOME="$TEST_HOME/xdg" \
+    PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" lazygit </dev/null
+
+  [ "$status" -eq 0 ]
+  assert_pinned_lazygit darwin_arm64 xdg/lazygit/config.yml
+}
+
+@test "lazygit with git older than 2.32 is installed anyway, with a warning, and exits 0" {
+  fake_os Linux
+  fake_lazygit_release linux_x86_64 server
+  fake_command git "echo 'git version 2.31.8'"
+
+  run install_named lazygit
+
+  [ "$status" -eq 0 ]
+  assert_pinned_lazygit linux_x86_64 .config/lazygit/config.yml
+  assert_output_contains 'lazygit — warning:'
+  assert_output_contains 'git version 2.31.8; lazygit needs git 2.32 or later and will not start'
+  assert_output_contains 'complete — profile=server os=linux'
 }

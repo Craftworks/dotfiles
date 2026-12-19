@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Profile selection, Neovim bootstrap, ~/.dotfiles-profile, home → repo
-# symlinks, vim-plug / PlugInstall (Unix), the Nerd Font (macOS local) and tmux
-# (pinned on Linux, checked on macOS), for all settings or the named ones.
-# Run with --help for the command line.
+# symlinks, vim-plug / PlugInstall (Unix), the Nerd Font (macOS local), tmux
+# (pinned on Linux, checked on macOS) and lazygit, for all settings or the named
+# ones. Run with --help for the command line.
 set -euo pipefail
 
 PROFILE_FILE="${HOME}/.dotfiles-profile"
@@ -42,7 +42,9 @@ dotfiles_load_pins() {
     NVIM_SHA256_linux_arm64 NVIM_SHA256_linux_x86_64 VIM_PLUG_COMMIT VIM_PLUG_SHA256 \
     NERD_FONTS_VERSION NERD_FONTS_MESLO_SHA256 \
     MESLO_SHA256_${NERD_FONT_STYLES// / MESLO_SHA256_} \
-    TMUX_VERSION TMUX_SHA256_linux_arm64 TMUX_SHA256_linux_x86_64; do
+    TMUX_VERSION TMUX_SHA256_linux_arm64 TMUX_SHA256_linux_x86_64 \
+    LAZYGIT_VERSION LAZYGIT_SHA256_darwin_arm64 LAZYGIT_SHA256_darwin_x86_64 \
+    LAZYGIT_SHA256_linux_arm64 LAZYGIT_SHA256_linux_x86_64; do
     key="PIN_${key}"
     if [[ -z "${!key:-}" ]]; then
       dotfiles_msg "dotfiles install: stopped — $file has no value for ${key#PIN_}"
@@ -74,6 +76,13 @@ TMUX_RELEASE_URL="https://github.com/tmux/tmux-builds/releases/download/v${TMUX_
 TMUX_INSTALL_DIR="${HOME}/.local/tmux/${TMUX_VERSION}"
 TMUX_LINK="${NVIM_LINK_DIR}/tmux"
 
+LAZYGIT_VERSION="$PIN_LAZYGIT_VERSION"
+LAZYGIT_RELEASE_URL="https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}"
+# macOS and Linux: lazygit is taken out of the archive into LAZYGIT_INSTALL_DIR
+# and linked from the same ~/.local/bin as nvim.
+LAZYGIT_INSTALL_DIR="${HOME}/.local/lazygit/${LAZYGIT_VERSION}"
+LAZYGIT_LINK="${NVIM_LINK_DIR}/lazygit"
+
 # nvim-macos-arm64.tar.gz -> PIN_NVIM_SHA256_macos_arm64
 dotfiles_nvim_asset_sha256() {
   local key="${1#nvim-}"
@@ -104,13 +113,13 @@ dotfiles_detect_os() {
 }
 
 # Every setting name (GLOSSARY: セッティング), in the order they are installed.
-ALL_SETTINGS='bash zsh tmux git nvim'
+ALL_SETTINGS='bash zsh tmux lazygit git nvim'
 
 dotfiles_profile_settings() {
   case "$1" in
     portable) printf '%s\n' 'bash zsh nvim' ;;
     local) printf '%s\n' "$ALL_SETTINGS" ;;
-    server) printf '%s\n' 'bash tmux nvim' ;;
+    server) printf '%s\n' 'bash tmux lazygit nvim' ;;
   esac
 }
 
@@ -119,6 +128,7 @@ dotfiles_setting_summary() {
     bash) printf '%s\n' 'bash startup and alias files (local: also git prompt and completion)' ;;
     zsh) printf '%s\n' '.zshenv, .zprofile, .zshrc, .lscolors' ;;
     tmux) printf '%s\n' '.tmux.conf (macOS: checks for tmux 3.5 or later; Linux: pinned tmux)' ;;
+    lazygit) printf '%s\n' 'pinned lazygit and its config.yml (warns when git is older than 2.32)' ;;
     git) printf '%s\n' '.gitconfig' ;;
     nvim) printf '%s\n' 'pinned Neovim, nvim and vi links, init.vim (local, server: plugins; macOS local: Nerd Font)' ;;
   esac
@@ -253,7 +263,7 @@ dotfiles_read_profile_file() {
 dotfiles_plan_links() {
   local profile="$1"
   local os="$2"
-  local setting files rel
+  local setting files rel base
 
   for setting in $3; do
     case "$setting" in
@@ -274,6 +284,13 @@ dotfiles_plan_links() {
       nvim)
         # Every profile gets the same init; it reads ~/.dotfiles-profile itself.
         printf '%s\t%s\t%s\n' nvim "${XDG_CONFIG_HOME:-${HOME}/.config}/nvim/init.vim" 'nvim/init.vim'
+        continue
+        ;;
+      lazygit)
+        # Where lazygit looks: XDG_CONFIG_HOME when set, else the OS default.
+        base="${HOME}/.config"
+        [[ "$os" != darwin ]] || base="${HOME}/Library/Application Support"
+        printf '%s\t%s\t%s\n' lazygit "${XDG_CONFIG_HOME:-$base}/lazygit/config.yml" 'lazygit/config.yml'
         continue
         ;;
     esac
@@ -869,6 +886,16 @@ dotfiles_ensure_font() (
   dotfiles_msg "  osascript -e 'tell application \"Terminal\" to set font name of default settings to \"MesloLGSNFM-Regular\"'"
 )
 
+# dotfiles_version_below <text> <major> <minor> — succeeds when the first
+# major.minor in text is older than major.minor; returns 2 when text has none.
+dotfiles_version_below() {
+  local re='([0-9]+)\.([0-9]+)' major minor
+  [[ "$1" =~ $re ]] || return 2
+  major=$((10#${BASH_REMATCH[1]}))
+  minor=$((10#${BASH_REMATCH[2]}))
+  ((major < $2 || (major == $2 && minor < $3)))
+}
+
 # macOS takes tmux from PATH (ADR-0005). ~/.tmux.conf needs at least this
 # version; syntax newer than it raises these numbers (CONTRACTS.md).
 TMUX_MIN_MAJOR=3
@@ -878,115 +905,167 @@ TMUX_MIN_MINOR=5
 # what is wrong and the brew command to fix it, and fails; the caller reports
 # that at the end of the run, after every other setting is in place.
 dotfiles_check_tmux() {
-  local bin out re='([0-9]+)\.([0-9]+)' major minor
+  local bin out rc=0
   bin="$(PATH="$CALLER_PATH" command -v tmux || true)"
   if [[ -z "$bin" ]]; then
     printf '%s\n' 'no tmux on PATH; install it with: brew install tmux'
     return 1
   fi
   out="$("$bin" -V 2>/dev/null || true)"
-  if [[ ! "$out" =~ $re ]]; then
+  dotfiles_version_below "$out" "$TMUX_MIN_MAJOR" "$TMUX_MIN_MINOR" || rc=$?
+  if [[ "$rc" -eq 2 ]]; then
     printf '%s\n' "$bin does not report a version (tmux -V); install tmux with: brew install tmux"
     return 1
   fi
-  major=$((10#${BASH_REMATCH[1]}))
-  minor=$((10#${BASH_REMATCH[2]}))
-  if ((major < TMUX_MIN_MAJOR || (major == TMUX_MIN_MAJOR && minor < TMUX_MIN_MINOR))); then
+  if [[ "$rc" -eq 0 ]]; then
     printf '%s\n' "$bin is $out; ~/.tmux.conf needs tmux $TMUX_MIN_MAJOR.$TMUX_MIN_MINOR or later; update it with: brew upgrade tmux"
     return 1
   fi
   dotfiles_msg "dotfiles install: tmux — using $bin ($out; $TMUX_MIN_MAJOR.$TMUX_MIN_MINOR or later is needed)"
 }
 
-# Linux: prints the tmux-builds architecture word for this machine, or fails
-# with a reason.
-dotfiles_tmux_arch() {
+# dotfiles_release_arch <os> <name> — prints the architecture word of the
+# release archives (x86_64 or arm64) for this machine, or fails with a reason.
+# On macOS a Rosetta-translated shell reports x86_64 on Apple Silicon; as for
+# Neovim, sysctl.proc_translated=1 picks arm64.
+dotfiles_release_arch() {
   local machine
   machine="$(uname -m)"
+  if [[ "$1" == darwin && "$machine" == x86_64 ]] &&
+    [[ "$(sysctl -n sysctl.proc_translated 2>/dev/null || true)" == 1 ]]; then
+    machine=arm64
+  fi
   case "$machine" in
     x86_64) printf '%s\n' 'x86_64' ;;
     aarch64 | arm64) printf '%s\n' 'arm64' ;;
     *)
-      dotfiles_msg "dotfiles install: tmux — stopped: no tmux-builds binary for Linux architecture $machine (supported: x86_64, aarch64 / arm64)"
+      dotfiles_msg "dotfiles install: $2 — stopped: no $2 release for $1 architecture $machine (supported: x86_64, aarch64 / arm64)"
       return 1
       ;;
   esac
 }
 
-# Unpacks the pinned tmux-builds archive into TMUX_INSTALL_DIR. As for Neovim,
-# the directory only appears once download, checksum, unpack and a -V run all
-# pass. Runs in a subshell so the EXIT trap removes the work dir on every path.
-dotfiles_tmux_install_archive() (
-  arch="$(dotfiles_tmux_arch)" || exit 1
-  asset="tmux-${TMUX_VERSION}-linux-${arch}.tar.gz"
-  key="PIN_TMUX_SHA256_linux_${arch}"
-  expected="${!key}"
+# dotfiles_install_release <name> <url> <expected sha256> <install dir>
+#   <version flag> — takes the single file <name> out of the release archive at
+# url into the install dir. As for Neovim, the directory only appears once
+# download, checksum, unpack and a run with the version flag all pass. Runs in
+# a subshell so the EXIT trap removes the work dir on every path.
+dotfiles_install_release() (
+  name="$1"
+  url="$2"
+  expected="$3"
+  dir="$4"
+  asset="${url##*/}"
 
-  if [[ -e "$TMUX_INSTALL_DIR" ]]; then
-    dotfiles_msg "dotfiles install: tmux — stopped: $TMUX_INSTALL_DIR exists but has no runnable tmux; remove it and re-run"
+  if [[ -e "$dir" ]]; then
+    dotfiles_msg "dotfiles install: $name — stopped: $dir exists but has no runnable $name; remove it and re-run"
     exit 1
   fi
-  if ! mkdir -p "$(dirname "$TMUX_INSTALL_DIR")" ||
-    ! work="$(mktemp -d "$(dirname "$TMUX_INSTALL_DIR")/.download.XXXXXX")"; then
-    dotfiles_msg "dotfiles install: tmux — stopped: cannot create a work directory under $(dirname "$TMUX_INSTALL_DIR")"
+  if ! mkdir -p "$(dirname "$dir")" ||
+    ! work="$(mktemp -d "$(dirname "$dir")/.download.XXXXXX")"; then
+    dotfiles_msg "dotfiles install: $name — stopped: cannot create a work directory under $(dirname "$dir")"
     exit 1
   fi
   # shellcheck disable=SC2064
   trap "rm -rf '$work'" EXIT
 
   start_ts=$(date +%s)
-  dotfiles_msg "dotfiles install: tmux — downloading $TMUX_RELEASE_URL/$asset"
-  dotfiles_download "$TMUX_RELEASE_URL/$asset" "$work/$asset" || exit 1
+  dotfiles_msg "dotfiles install: $name — downloading $url"
+  dotfiles_download "$url" "$work/$asset" || exit 1
 
   actual="$(dotfiles_sha256 "$work/$asset")" || exit 1
   if [[ "$actual" != "$expected" ]]; then
-    dotfiles_msg "dotfiles install: tmux — stopped: sha256 mismatch for $asset (expected $expected, got $actual); nothing was placed in $TMUX_INSTALL_DIR"
+    dotfiles_msg "dotfiles install: $name — stopped: sha256 mismatch for $asset (expected $expected, got $actual); nothing was placed in $dir"
     exit 1
   fi
 
   mkdir "$work/unpacked" || exit 1
-  if ! tar -xzf "$work/$asset" -C "$work/unpacked" tmux; then
-    dotfiles_msg "dotfiles install: tmux — stopped: could not unpack tmux from $asset (see the error above)"
+  if ! tar -xzf "$work/$asset" -C "$work/unpacked" "$name"; then
+    dotfiles_msg "dotfiles install: $name — stopped: could not unpack $name from $asset (see the error above)"
     exit 1
   fi
-  if ! "$work/unpacked/tmux" -V >/dev/null 2>&1; then
-    dotfiles_msg "dotfiles install: tmux — stopped: the unpacked tmux does not run on this machine ($asset)"
+  if ! "$work/unpacked/$name" "$5" >/dev/null 2>&1; then
+    dotfiles_msg "dotfiles install: $name — stopped: the unpacked $name does not run on this machine ($asset)"
     exit 1
   fi
-  if ! mv "$work/unpacked" "$TMUX_INSTALL_DIR"; then
-    dotfiles_msg "dotfiles install: tmux — stopped: could not move the unpacked tmux to $TMUX_INSTALL_DIR"
+  if ! mv "$work/unpacked" "$dir"; then
+    dotfiles_msg "dotfiles install: $name — stopped: could not move the unpacked $name to $dir"
     exit 1
   fi
-  dotfiles_msg "dotfiles install: tmux — downloaded and verified ($(( $(date +%s) - start_ts ))s, unpacked to $TMUX_INSTALL_DIR)"
+  dotfiles_msg "dotfiles install: $name — downloaded and verified ($(( $(date +%s) - start_ts ))s, unpacked to $dir)"
 )
 
-# Linux: makes sure the pinned tmux is unpacked and TMUX_LINK points at it; an
-# unpacked version is reused. Refuses to replace anything else at TMUX_LINK.
-dotfiles_ensure_tmux() {
-  local target="${TMUX_INSTALL_DIR}/tmux"
+# dotfiles_ensure_release <name> <url> <expected sha256> <install dir> <link>
+#   <version flag> — makes sure the pinned <name> is unpacked and the link
+# points at it; an unpacked version is reused. Refuses to replace anything else
+# at the link.
+dotfiles_ensure_release() {
+  local name="$1" dir="$4" link="$5"
+  local target="${dir}/${name}"
   if [[ -x "$target" ]]; then
-    dotfiles_msg "dotfiles install: tmux — reusing earlier unpack at $TMUX_INSTALL_DIR"
+    dotfiles_msg "dotfiles install: $name — reusing earlier unpack at $dir"
   else
-    dotfiles_tmux_install_archive || return 1
+    dotfiles_install_release "$name" "$2" "$3" "$dir" "$6" || return 1
   fi
-  if [[ -L "$TMUX_LINK" ]] && [[ "$(readlink "$TMUX_LINK")" == "$target" ]]; then
-    dotfiles_msg "dotfiles install: tmux — link already correct: $TMUX_LINK -> $target"
+  if [[ -L "$link" ]] && [[ "$(readlink "$link")" == "$target" ]]; then
+    dotfiles_msg "dotfiles install: $name — link already correct: $link -> $target"
     return 0
   fi
-  if [[ -e "$TMUX_LINK" || -L "$TMUX_LINK" ]]; then
-    dotfiles_msg "dotfiles install: tmux — stopped: $TMUX_LINK exists and is not a symlink to $target; move it away and re-run"
+  if [[ -e "$link" || -L "$link" ]]; then
+    dotfiles_msg "dotfiles install: $name — stopped: $link exists and is not a symlink to $target; move it away and re-run"
     return 1
   fi
-  if ! mkdir -p "$(dirname "$TMUX_LINK")" || ! ln -s "$target" "$TMUX_LINK"; then
-    dotfiles_msg "dotfiles install: tmux — stopped: could not create $TMUX_LINK -> $target (see the error above); check that $(dirname "$TMUX_LINK") is a writable directory and re-run"
+  if ! mkdir -p "$(dirname "$link")" || ! ln -s "$target" "$link"; then
+    dotfiles_msg "dotfiles install: $name — stopped: could not create $link -> $target (see the error above); check that $(dirname "$link") is a writable directory and re-run"
     return 1
   fi
-  dotfiles_msg "dotfiles install: tmux — link created: $TMUX_LINK -> $target"
+  dotfiles_msg "dotfiles install: $name — link created: $link -> $target"
+}
+
+# Linux: the pinned tmux-builds binary, whose archive holds only the file tmux.
+dotfiles_ensure_tmux() {
+  local arch key
+  arch="$(dotfiles_release_arch linux tmux)" || return 1
+  key="PIN_TMUX_SHA256_linux_${arch}"
+  dotfiles_ensure_release tmux "$TMUX_RELEASE_URL/tmux-${TMUX_VERSION}-linux-${arch}.tar.gz" \
+    "${!key}" "$TMUX_INSTALL_DIR" "$TMUX_LINK" -V
+}
+
+# dotfiles_ensure_lazygit <os> — the pinned official release for the OS and
+# architecture; only lazygit is taken from the archive.
+dotfiles_ensure_lazygit() {
+  local arch key
+  arch="$(dotfiles_release_arch "$1" lazygit)" || return 1
+  key="PIN_LAZYGIT_SHA256_${1}_${arch}"
+  dotfiles_ensure_release lazygit "$LAZYGIT_RELEASE_URL/lazygit_${LAZYGIT_VERSION}_${1}_${arch}.tar.gz" \
+    "${!key}" "$LAZYGIT_INSTALL_DIR" "$LAZYGIT_LINK" --version
+}
+
+# lazygit refuses to start with a git older than this.
+LAZYGIT_GIT_MIN_MAJOR=2
+LAZYGIT_GIT_MIN_MINOR=32
+
+# Prints a warning when git on the caller's PATH is missing, reports no version
+# or is too old for lazygit; prints nothing when it will do.
+dotfiles_check_git_for_lazygit() {
+  local bin out rc=0 need="lazygit needs git $LAZYGIT_GIT_MIN_MAJOR.$LAZYGIT_GIT_MIN_MINOR or later"
+  bin="$(PATH="$CALLER_PATH" command -v git || true)"
+  if [[ -z "$bin" ]]; then
+    printf '%s\n' "no git on PATH; $need and will not start until git is installed"
+    return 0
+  fi
+  out="$("$bin" --version 2>/dev/null || true)"
+  dotfiles_version_below "$out" "$LAZYGIT_GIT_MIN_MAJOR" "$LAZYGIT_GIT_MIN_MINOR" || rc=$?
+  if [[ "$rc" -eq 2 ]]; then
+    printf '%s\n' "$bin does not report a version (git --version); $need and may not start"
+  elif [[ "$rc" -eq 0 ]]; then
+    printf '%s\n' "$bin is $out; $need and will not start until git is updated"
+  fi
 }
 
 main() {
   local os profile start_ts arg settings setting plan=''
-  local named=0 ask=1 not_done next tmux_advice=''
+  local named=0 ask=1 not_done next tmux_advice='' git_warning=''
 
   for arg in "$@"; do
     case "$arg" in
@@ -1115,6 +1194,13 @@ main() {
       exit 1
     fi
   fi
+  if [[ "$os" == darwin || "$os" == linux ]] && dotfiles_has_word "$settings" lazygit; then
+    if ! dotfiles_ensure_lazygit "$os"; then
+      dotfiles_msg "dotfiles install: stopped at the lazygit step; $PROFILE_FILE, symlinks and the steps reported above as done are kept — fix the error above and re-run"
+      exit 1
+    fi
+    git_warning="$(dotfiles_check_git_for_lazygit)"
+  fi
   # macOS only checks tmux; what is wrong is reported once all else is done.
   if [[ "$os" == darwin ]] && dotfiles_has_word "$settings" tmux; then
     tmux_advice="$(dotfiles_check_tmux)" || true
@@ -1124,6 +1210,9 @@ main() {
     if dotfiles_has_word "$settings" nvim; then
       dotfiles_report_path "$profile"
     fi
+  fi
+  if [[ -n "$git_warning" ]]; then
+    dotfiles_msg "dotfiles install: lazygit — warning: $git_warning"
   fi
   if [[ -n "$tmux_advice" ]]; then
     dotfiles_msg "dotfiles install: tmux — $tmux_advice"

@@ -22,6 +22,8 @@
 - `download-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
 - Linux の tmux の取得は、フォントと同じく、偽の `curl`（テストが作る、`tmux` 1 ファイルだけのアーカイブを返す）、偽の `sha256sum`、本物の `tar`、OS とアーキテクチャを返す偽の `uname` で確かめる。macOS の確認は偽の `tmux -V` で確かめる。
 - 実物の tmux-builds のダウンロードは、ピンを変えるたびに手で確かめる: すべてのアーキテクチャで、アーカイブの sha256 がピンと一致し、中身が `tmux` 1 ファイルであること。
+- lazygit の取得も同じく、偽の `curl`（テストが作る、`LICENSE`、`README.md`、`lazygit` のアーカイブを返す）、偽の `sha256sum`、本物の `tar`、偽の `uname` で確かめる。git の版の警告は偽の `git --version` で確かめる。
+- 実物の lazygit のダウンロードは、ピンを変えるたびに手で確かめる: すべての OS とアーキテクチャで、アーカイブの sha256 がピンと一致し、`lazygit` がアーカイブの最上位にあること。
 - `~/.tmux.conf` は本物の tmux で読み込めることを確かめる（`tests/tmux.bats`）。この tmux だけは開発者の `PATH` から探し、無いか 3.5 より古ければ skip する。`-S` で一時ディレクトリの下のソケットを使い、一時の `HOME` と `TMUX_TMPDIR` で動かし、動いている tmux サーバーには触れない。オプションの値は確かめない。
 - このテストは開発者の新しい tmux で通るので、最低版より新しい構文は見逃す。`~/.tmux.conf` に新しい構文を使うときは、同じコミットで `install.sh` の macOS の最低版の確認を上げる。
 
@@ -45,6 +47,7 @@
 - `latest` やブランチ追従はしない。
 - フォントは版、アーカイブの sha256、置くファイルそれぞれの sha256 を固定する。
 - Neovim プラグインのピンは `install-pins.env` でなく `nvim/init.vim` の `Plug` 行に置く。40 桁の commit hash を指定し（タグは動かせる）、タグ名はコメントに書く。
+- lazygit は版と、OS とアーキテクチャごとの公式アーカイブの sha256 を固定する。
 - Linux の tmux は tmux-builds の版と、アーキテクチャごとのアーカイブの sha256 を固定する。macOS の tmux はピンせず、`PATH` 上の Homebrew の tmux を使う（[ADR-0005](docs/adr/0005-homebrew-tmux-on-macos.md)）。
 
 ### Neovim のブートストラップ
@@ -85,6 +88,15 @@
 
 - ツールに中立にする。特定のプログラムのための設定を書かない。
 - `allow-passthrough` は off（既定）のまま書かない。
+
+### lazygit
+
+`lazygit` セッティングは `local` と `server` にあり、macOS でも Linux でも本体を取得する。取得は、リンクと vim-plug とフォントと Linux の tmux の後に行う。
+
+- **本体**: 公式のリリースアーカイブから `lazygit` だけを `~/.local/lazygit/<version>/` に取り出し、`~/.local/bin/lazygit` から symlink する。アーキテクチャは Neovim と同じく選ぶ（macOS は `sysctl.proc_translated=1` なら arm64）。ディレクトリが現れる条件（`lazygit --version` の実行まで）、展開済みの版の再利用、sha256 の不一致と `~/.local/bin/lazygit` に別のものがあるときの停止は、Linux の tmux と同じ。
+- **設定**: `lazygit/config.yml` を、lazygit が読む場所にファイルとしてリンクする。`XDG_CONFIG_HOME` があれば `$XDG_CONFIG_HOME/lazygit/`、無ければ macOS は `~/Library/Application Support/lazygit/`、Linux は `~/.config/lazygit/`。lazygit は同じディレクトリに `state.yml` を書くので、ディレクトリはリンクしない。
+- 設定に書くのは `update.days: 0`（更新を確かめない。版はピンで決める）と `os.editPreset: nvim`（編集のキーが `vim` を起動しないように）だけ。
+- 呼び出し元の `PATH` の git が 2.32 より古い（無い、版を出さないを含む）ときも lazygit は入れ、起動しないことを警告して 0 で終了する。最低版 2.32 は `install.sh` の 1 か所で決める。
 
 ### zsh
 
