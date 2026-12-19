@@ -15,6 +15,8 @@ macOS / Linux:
 ./install.sh
 ```
 
+macOS の `local` では、先に Homebrew で tmux を入れておきます（`brew install tmux`）。
+
 Windows（PowerShell。Make や bash は不要）:
 
 ```powershell

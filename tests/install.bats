@@ -23,10 +23,12 @@ fake_command() {
   chmod +x "$FAKE_BIN/$1"
 }
 
-# fake_os Darwin|Linux — what uname reports to the installer.
+# fake_os Darwin|Linux [machine] — what uname reports to the installer; the
+# machine is arm64 on Darwin and x86_64 on Linux unless given.
 fake_os() {
   local machine=x86_64
   [ "$1" = Darwin ] && machine=arm64
+  [ -z "${2:-}" ] || machine="$2"
   fake_command uname "case \"\$1\" in -m) echo $machine ;; *) echo $1 ;; esac"
 }
 
@@ -280,7 +282,7 @@ assert_portable_install() {
     run install_named zsh "$flag"
 
     [ "$status" -eq 0 ]
-    for setting in bash zsh screen git nvim; do
+    for setting in bash zsh screen tmux git nvim; do
       grep -qE "^  $setting " <<<"$output"
     done
     [ -z "$(ls -A "$TEST_HOME")" ]
@@ -293,7 +295,7 @@ assert_portable_install() {
   run install_named zsh vim
 
   [ "$status" -ne 0 ]
-  assert_output_contains "'vim' is not a setting name; use one of: bash zsh screen git nvim (see"
+  assert_output_contains "'vim' is not a setting name; use one of: bash zsh screen tmux git nvim (see"
   assert_output_contains 'Nothing was changed'
   [ -z "$(home_links)" ]
 }
@@ -720,4 +722,150 @@ assert_no_font_step() {
   echo local >"$PROFILE"
   run install_named nvim
   assert_no_font_step
+}
+
+# fake_tmux <what tmux -V prints, or ''> — a tmux on PATH (macOS checks it).
+fake_tmux() {
+  fake_command tmux "[ \"\$1\" = -V ] && [ -n '$1' ] && echo '$1'; exit 0"
+}
+
+@test "tmux on macOS with tmux 3.5 links ~/.tmux.conf and gives no advice" {
+  echo local >"$PROFILE"
+  fake_tmux 'tmux 3.5'
+
+  run install_named tmux
+
+  [ "$status" -eq 0 ]
+  diff <(echo .tmux.conf) <(home_links)
+  [ "$(readlink "$TEST_HOME/.tmux.conf")" = "$REPO/.tmux.conf" ]
+  assert_output_lacks 'brew'
+  assert_output_contains 'complete — profile=local os=darwin'
+}
+
+# The other named settings, ~/.tmux.conf included, are all linked.
+assert_local_links_without_tmux_binary() {
+  diff <(printf '%s\n' .bash_aliases .bash_aliases-darwin .bash_profile .bashrc .bashrc-darwin \
+    .git-completion.bash .git-prompt.sh .gitconfig .lscolors .tmux.conf .zprofile .zshenv .zshrc) <(home_links)
+}
+
+@test "macOS tmux that reports no version: other settings installed, brew install advised, non-zero exit" {
+  echo local >"$PROFILE"
+  fake_tmux ''
+
+  run install_named bash zsh tmux git
+
+  [ "$status" -ne 0 ]
+  assert_local_links_without_tmux_binary
+  assert_output_contains 'brew install tmux'
+  assert_output_lacks 'brew upgrade tmux'
+  assert_output_lacks 'complete — profile='
+}
+
+@test "macOS without tmux on PATH advises brew install the same way" {
+  echo local >"$PROFILE"
+
+  run install_named bash zsh tmux git
+
+  [ "$status" -ne 0 ]
+  assert_local_links_without_tmux_binary
+  assert_output_contains 'brew install tmux'
+}
+
+@test "macOS tmux 3.4: other settings installed, brew upgrade advised, non-zero exit" {
+  echo local >"$PROFILE"
+  fake_tmux 'tmux 3.4'
+
+  run install_named bash zsh tmux git
+
+  [ "$status" -ne 0 ]
+  assert_local_links_without_tmux_binary
+  assert_output_contains 'brew upgrade tmux'
+  assert_output_lacks 'brew install tmux'
+  assert_output_lacks 'complete — profile='
+}
+
+# fake_tmux_release <pin suffix> — a Linux server where tmux is all there is to
+# download. curl serves an archive built here that, like the real one, holds
+# only the file tmux, and logs each call; sha256sum answers with the pin
+# TMUX_SHA256_<pin suffix> for exactly that archive.
+fake_tmux_release() {
+  TMUX_VERSION="$(pin TMUX_VERSION)"
+  TMUX_DIR="$TEST_HOME/.local/tmux/$TMUX_VERSION"
+  CURL_LOG="$BATS_TEST_TMPDIR/curl-calls"
+  RELEASE="$BATS_TEST_TMPDIR/release"
+  ARCHIVE="$BATS_TEST_TMPDIR/tmux.tar.gz"
+  echo server >"$PROFILE"
+
+  mkdir "$RELEASE"
+  printf '#!/bin/sh\necho "tmux %s"\n' "$TMUX_VERSION" >"$RELEASE/tmux"
+  chmod +x "$RELEASE/tmux"
+  (cd "$RELEASE" && tar -czf "$ARCHIVE" tmux)
+  cp "$ARCHIVE" "$BATS_TEST_TMPDIR/pinned.tar.gz"
+
+  fake_command sha256sum "sha=0000
+cmp -s \"\$1\" '$BATS_TEST_TMPDIR/pinned.tar.gz' && sha='$(pin "TMUX_SHA256_$1")'
+echo \"\$sha  -\""
+  fake_command curl "echo \"\$*\" >>'$CURL_LOG'
+while [ \$# -gt 1 ]; do [ \"\$1\" != -o ] || cp '$ARCHIVE' \"\$2\"; shift; done
+printf 200"
+}
+
+# assert_pinned_tmux <asset arch> — downloaded for that architecture, unpacked
+# to the versioned directory and linked, next to ~/.tmux.conf.
+assert_pinned_tmux() {
+  grep -qF "/tmux/tmux-builds/releases/download/v$TMUX_VERSION/tmux-$TMUX_VERSION-linux-$1.tar.gz" "$CURL_LOG"
+  [ -x "$TMUX_DIR/tmux" ]
+  diff <(printf '%s\n' .local/bin/tmux .tmux.conf) <(home_links)
+  [ "$(readlink "$TEST_HOME/.local/bin/tmux")" = "$TMUX_DIR/tmux" ]
+  [ "$(readlink "$TEST_HOME/.tmux.conf")" = "$REPO/.tmux.conf" ]
+}
+
+@test "tmux on Linux x86_64 installs the pinned x86_64 build" {
+  fake_os Linux x86_64
+  fake_tmux_release linux_x86_64
+
+  run install_named tmux
+
+  [ "$status" -eq 0 ]
+  assert_pinned_tmux x86_64
+}
+
+@test "tmux on Linux aarch64 installs the pinned arm64 build" {
+  fake_os Linux aarch64
+  fake_tmux_release linux_arm64
+
+  run install_named tmux
+
+  [ "$status" -eq 0 ]
+  assert_pinned_tmux arm64
+}
+
+@test "tmux on Linux reuses an unpacked pinned version and downloads nothing" {
+  fake_os Linux
+  fake_tmux_release linux_x86_64
+  mkdir -p "$TMUX_DIR"
+  cp "$RELEASE/tmux" "$TMUX_DIR/tmux"
+
+  run install_named tmux
+
+  [ "$status" -eq 0 ]
+  [ ! -e "$CURL_LOG" ]
+  assert_output_contains "reusing earlier unpack at $TMUX_DIR"
+  [ "$(readlink "$TEST_HOME/.local/bin/tmux")" = "$TMUX_DIR/tmux" ]
+}
+
+@test "tmux on Linux stops on a sha256 mismatch and places nothing" {
+  fake_os Linux
+  fake_tmux_release linux_x86_64
+  # Still holds a working tmux, so only the checksum can refuse it.
+  echo 'extra' >"$RELEASE/extra"
+  (cd "$RELEASE" && tar -czf "$ARCHIVE" tmux extra)
+
+  run install_named tmux
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "sha256 mismatch for tmux-$TMUX_VERSION-linux-x86_64.tar.gz"
+  assert_output_contains 'stopped at the tmux step'
+  [ ! -e "$TEST_HOME/.local/tmux" ] || [ -z "$(ls -A "$TEST_HOME/.local/tmux")" ]
+  [ ! -e "$TEST_HOME/.local/bin/tmux" ]
 }

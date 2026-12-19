@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Profile selection, Neovim bootstrap, ~/.dotfiles-profile, home → repo
-# symlinks, vim-plug / PlugInstall (Unix) and the Nerd Font (macOS local), for
-# all settings or the named ones. Run with --help for the command line.
+# symlinks, vim-plug / PlugInstall (Unix), the Nerd Font (macOS local) and tmux
+# (pinned on Linux, checked on macOS), for all settings or the named ones.
+# Run with --help for the command line.
 set -euo pipefail
 
 PROFILE_FILE="${HOME}/.dotfiles-profile"
@@ -40,7 +41,8 @@ dotfiles_load_pins() {
   for key in NVIM_VERSION NVIM_SHA256_macos_arm64 NVIM_SHA256_macos_x86_64 \
     NVIM_SHA256_linux_arm64 NVIM_SHA256_linux_x86_64 VIM_PLUG_COMMIT VIM_PLUG_SHA256 \
     NERD_FONTS_VERSION NERD_FONTS_MESLO_SHA256 \
-    MESLO_SHA256_${NERD_FONT_STYLES// / MESLO_SHA256_}; do
+    MESLO_SHA256_${NERD_FONT_STYLES// / MESLO_SHA256_} \
+    TMUX_VERSION TMUX_SHA256_linux_arm64 TMUX_SHA256_linux_x86_64; do
     key="PIN_${key}"
     if [[ -z "${!key:-}" ]]; then
       dotfiles_msg "dotfiles install: stopped — $file has no value for ${key#PIN_}"
@@ -64,6 +66,13 @@ NVIM_LINK_DIR="${HOME}/.local/bin"
 
 NERD_FONT_URL="https://github.com/ryanoasis/nerd-fonts/releases/download/${PIN_NERD_FONTS_VERSION}/Meslo.tar.xz"
 NERD_FONT_DIR="${HOME}/Library/Fonts"
+
+TMUX_VERSION="$PIN_TMUX_VERSION"
+TMUX_RELEASE_URL="https://github.com/tmux/tmux-builds/releases/download/v${TMUX_VERSION}"
+# Linux: the archive holds the single file tmux, unpacked into TMUX_INSTALL_DIR
+# and linked from the same ~/.local/bin as nvim.
+TMUX_INSTALL_DIR="${HOME}/.local/tmux/${TMUX_VERSION}"
+TMUX_LINK="${NVIM_LINK_DIR}/tmux"
 
 # nvim-macos-arm64.tar.gz -> PIN_NVIM_SHA256_macos_arm64
 dotfiles_nvim_asset_sha256() {
@@ -95,13 +104,13 @@ dotfiles_detect_os() {
 }
 
 # Every setting name (GLOSSARY: セッティング), in the order they are installed.
-ALL_SETTINGS='bash zsh screen git nvim'
+ALL_SETTINGS='bash zsh screen tmux git nvim'
 
 dotfiles_profile_settings() {
   case "$1" in
     portable) printf '%s\n' 'bash zsh nvim' ;;
     local) printf '%s\n' "$ALL_SETTINGS" ;;
-    server) printf '%s\n' 'bash screen nvim' ;;
+    server) printf '%s\n' 'bash screen tmux nvim' ;;
   esac
 }
 
@@ -110,6 +119,7 @@ dotfiles_setting_summary() {
     bash) printf '%s\n' 'bash startup and alias files (local: also git prompt and completion)' ;;
     zsh) printf '%s\n' '.zshenv, .zprofile, .zshrc, .lscolors' ;;
     screen) printf '%s\n' '.screenrc' ;;
+    tmux) printf '%s\n' '.tmux.conf (macOS: checks for tmux 3.5 or later; Linux: pinned tmux)' ;;
     git) printf '%s\n' '.gitconfig' ;;
     nvim) printf '%s\n' 'pinned Neovim, nvim and vi links, init.vim (local, server: plugins; macOS local: Nerd Font)' ;;
   esac
@@ -261,6 +271,7 @@ dotfiles_plan_links() {
         ;;
       zsh) files='.zshenv .zprofile .zshrc .lscolors' ;;
       screen) files='.screenrc' ;;
+      tmux) files='.tmux.conf' ;;
       git) files='.gitconfig' ;;
       nvim)
         # Every profile gets the same init; it reads ~/.dotfiles-profile itself.
@@ -860,9 +871,124 @@ dotfiles_ensure_font() (
   dotfiles_msg "  osascript -e 'tell application \"Terminal\" to set font name of default settings to \"MesloLGSNFM-Regular\"'"
 )
 
+# macOS takes tmux from PATH (ADR-0005). ~/.tmux.conf needs at least this
+# version; syntax newer than it raises these numbers (CONTRACTS.md).
+TMUX_MIN_MAJOR=3
+TMUX_MIN_MINOR=5
+
+# macOS: succeeds when tmux on the caller's PATH is new enough. Otherwise prints
+# what is wrong and the brew command to fix it, and fails; the caller reports
+# that at the end of the run, after every other setting is in place.
+dotfiles_check_tmux() {
+  local bin out re='([0-9]+)\.([0-9]+)' major minor
+  bin="$(PATH="$CALLER_PATH" command -v tmux || true)"
+  if [[ -z "$bin" ]]; then
+    printf '%s\n' 'no tmux on PATH; install it with: brew install tmux'
+    return 1
+  fi
+  out="$("$bin" -V 2>/dev/null || true)"
+  if [[ ! "$out" =~ $re ]]; then
+    printf '%s\n' "$bin does not report a version (tmux -V); install tmux with: brew install tmux"
+    return 1
+  fi
+  major=$((10#${BASH_REMATCH[1]}))
+  minor=$((10#${BASH_REMATCH[2]}))
+  if ((major < TMUX_MIN_MAJOR || (major == TMUX_MIN_MAJOR && minor < TMUX_MIN_MINOR))); then
+    printf '%s\n' "$bin is $out; ~/.tmux.conf needs tmux $TMUX_MIN_MAJOR.$TMUX_MIN_MINOR or later; update it with: brew upgrade tmux"
+    return 1
+  fi
+  dotfiles_msg "dotfiles install: tmux — using $bin ($out; $TMUX_MIN_MAJOR.$TMUX_MIN_MINOR or later is needed)"
+}
+
+# Linux: prints the tmux-builds architecture word for this machine, or fails
+# with a reason.
+dotfiles_tmux_arch() {
+  local machine
+  machine="$(uname -m)"
+  case "$machine" in
+    x86_64) printf '%s\n' 'x86_64' ;;
+    aarch64 | arm64) printf '%s\n' 'arm64' ;;
+    *)
+      dotfiles_msg "dotfiles install: tmux — stopped: no tmux-builds binary for Linux architecture $machine (supported: x86_64, aarch64 / arm64)"
+      return 1
+      ;;
+  esac
+}
+
+# Unpacks the pinned tmux-builds archive into TMUX_INSTALL_DIR. As for Neovim,
+# the directory only appears once download, checksum, unpack and a -V run all
+# pass. Runs in a subshell so the EXIT trap removes the work dir on every path.
+dotfiles_tmux_install_archive() (
+  arch="$(dotfiles_tmux_arch)" || exit 1
+  asset="tmux-${TMUX_VERSION}-linux-${arch}.tar.gz"
+  key="PIN_TMUX_SHA256_linux_${arch}"
+  expected="${!key}"
+
+  if [[ -e "$TMUX_INSTALL_DIR" ]]; then
+    dotfiles_msg "dotfiles install: tmux — stopped: $TMUX_INSTALL_DIR exists but has no runnable tmux; remove it and re-run"
+    exit 1
+  fi
+  if ! mkdir -p "$(dirname "$TMUX_INSTALL_DIR")" ||
+    ! work="$(mktemp -d "$(dirname "$TMUX_INSTALL_DIR")/.download.XXXXXX")"; then
+    dotfiles_msg "dotfiles install: tmux — stopped: cannot create a work directory under $(dirname "$TMUX_INSTALL_DIR")"
+    exit 1
+  fi
+  # shellcheck disable=SC2064
+  trap "rm -rf '$work'" EXIT
+
+  start_ts=$(date +%s)
+  dotfiles_msg "dotfiles install: tmux — downloading $TMUX_RELEASE_URL/$asset"
+  dotfiles_download "$TMUX_RELEASE_URL/$asset" "$work/$asset" || exit 1
+
+  actual="$(dotfiles_sha256 "$work/$asset")" || exit 1
+  if [[ "$actual" != "$expected" ]]; then
+    dotfiles_msg "dotfiles install: tmux — stopped: sha256 mismatch for $asset (expected $expected, got $actual); nothing was placed in $TMUX_INSTALL_DIR"
+    exit 1
+  fi
+
+  mkdir "$work/unpacked" || exit 1
+  if ! tar -xzf "$work/$asset" -C "$work/unpacked" tmux; then
+    dotfiles_msg "dotfiles install: tmux — stopped: could not unpack tmux from $asset (see the error above)"
+    exit 1
+  fi
+  if ! "$work/unpacked/tmux" -V >/dev/null 2>&1; then
+    dotfiles_msg "dotfiles install: tmux — stopped: the unpacked tmux does not run on this machine ($asset)"
+    exit 1
+  fi
+  if ! mv "$work/unpacked" "$TMUX_INSTALL_DIR"; then
+    dotfiles_msg "dotfiles install: tmux — stopped: could not move the unpacked tmux to $TMUX_INSTALL_DIR"
+    exit 1
+  fi
+  dotfiles_msg "dotfiles install: tmux — downloaded and verified ($(( $(date +%s) - start_ts ))s, unpacked to $TMUX_INSTALL_DIR)"
+)
+
+# Linux: makes sure the pinned tmux is unpacked and TMUX_LINK points at it; an
+# unpacked version is reused. Refuses to replace anything else at TMUX_LINK.
+dotfiles_ensure_tmux() {
+  local target="${TMUX_INSTALL_DIR}/tmux"
+  if [[ -x "$target" ]]; then
+    dotfiles_msg "dotfiles install: tmux — reusing earlier unpack at $TMUX_INSTALL_DIR"
+  else
+    dotfiles_tmux_install_archive || return 1
+  fi
+  if [[ -L "$TMUX_LINK" ]] && [[ "$(readlink "$TMUX_LINK")" == "$target" ]]; then
+    dotfiles_msg "dotfiles install: tmux — link already correct: $TMUX_LINK -> $target"
+    return 0
+  fi
+  if [[ -e "$TMUX_LINK" || -L "$TMUX_LINK" ]]; then
+    dotfiles_msg "dotfiles install: tmux — stopped: $TMUX_LINK exists and is not a symlink to $target; move it away and re-run"
+    return 1
+  fi
+  if ! mkdir -p "$(dirname "$TMUX_LINK")" || ! ln -s "$target" "$TMUX_LINK"; then
+    dotfiles_msg "dotfiles install: tmux — stopped: could not create $TMUX_LINK -> $target (see the error above); check that $(dirname "$TMUX_LINK") is a writable directory and re-run"
+    return 1
+  fi
+  dotfiles_msg "dotfiles install: tmux — link created: $TMUX_LINK -> $target"
+}
+
 main() {
   local os profile start_ts arg settings setting plan=''
-  local named=0 ask=1 not_done next
+  local named=0 ask=1 not_done next tmux_advice=''
 
   for arg in "$@"; do
     case "$arg" in
@@ -985,11 +1111,26 @@ main() {
       exit 1
     fi
   fi
+  if [[ "$os" == linux ]] && dotfiles_has_word "$settings" tmux; then
+    if ! dotfiles_ensure_tmux; then
+      dotfiles_msg "dotfiles install: stopped at the tmux step; $PROFILE_FILE, symlinks and the steps reported above as done are kept — fix the error above and re-run"
+      exit 1
+    fi
+  fi
+  # macOS only checks tmux; what is wrong is reported once all else is done.
+  if [[ "$os" == darwin ]] && dotfiles_has_word "$settings" tmux; then
+    tmux_advice="$(dotfiles_check_tmux)" || true
+  fi
   if [[ "$os" == darwin || "$os" == linux ]]; then
     dotfiles_report_settings "$settings" "$plan"
     if dotfiles_has_word "$settings" nvim; then
       dotfiles_report_path "$profile"
     fi
+  fi
+  if [[ -n "$tmux_advice" ]]; then
+    dotfiles_msg "dotfiles install: tmux — $tmux_advice"
+    dotfiles_msg 'dotfiles install: stopped — every other step is done; after that brew command, re-run ./install.sh tmux to pass the tmux check'
+    exit 1
   fi
   dotfiles_msg "dotfiles install: complete — profile=$profile os=$os"
 }

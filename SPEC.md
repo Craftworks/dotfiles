@@ -15,8 +15,8 @@ Craftworks の個人用 dotfiles です。自分の Mac / Windows / Linux サー
 | プロファイル | Linux | macOS | Windows |
 |--------------|-------|-------|---------|
 | `portable` | 最小限の shell 設定（bash / zsh）、Neovim（プラグインなし） | 同左 | PowerShell profile、Neovim（プラグインなし） |
-| `local` | shell 設定（bash / zsh）、screen、Neovim + プラグイン | shell 設定（bash / zsh。brew / muse / Claude 関連を含む）、screen、Neovim + プラグイン、Nerd Font、Neovide（任意） | PowerShell profile、git、Neovim + プラグイン |
-| `server` | screen、最小限の bash、Neovim + プラグイン | 選べません | 選べません |
+| `local` | shell 設定（bash / zsh）、screen、tmux、Neovim + プラグイン | shell 設定（bash / zsh。brew / muse / Claude 関連を含む）、screen、tmux、Neovim + プラグイン、Nerd Font、Neovide（任意） | PowerShell profile、git、Neovim + プラグイン |
+| `server` | screen、tmux、最小限の bash、Neovim + プラグイン | 選べません | 選べません |
 
 選んだプロファイルは `~/.dotfiles-profile` に保存され、Neovim の設定もこれを読みます。
 
@@ -30,6 +30,7 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 | `zsh` | `.zshenv` / `.zprofile` / `.zshrc` / `.lscolors` | `portable`、`local` |
 | `nvim` | Neovim、`nvim` / `vi` コマンド、`init.vim`。`portable` 以外ではプラグインも。macOS の `local` では Nerd Font も | すべて |
 | `screen` | `.screenrc` | `local`、`server` |
+| `tmux` | `.tmux.conf`。Linux では tmux 本体も（macOS は Homebrew の tmux を使います） | `local`、`server` |
 | `git` | `.gitconfig` | `local` |
 
 ## シェル
@@ -63,6 +64,25 @@ Neovim の左に約 25 桁で開き、ファイルを開いても残ります。
 git の状態は文字で表示します（`M` 変更、`S` ステージ済み、`U` 未追跡、`D` 削除、`R` 改名、`!` 衝突、`I` 無視）。削除したファイルは行がありません。ディレクトリ内のファイルなら、そのディレクトリに印が付きます。
 
 ファイルとディレクトリのアイコンは、環境変数 `LC_HAS_NERD_FONT` が `1` なら表示し、`0` なら消します。未設定なら macOS の `local` だけ表示します。macOS の `local` のシェルは `1` を設定するので、`LC_*` を受け付ける SSH 先でもアイコンが出ます。
+
+## tmux
+
+`local` と `server` では、tmux の設定 `~/.tmux.conf` が入ります。どのアカウントでも、どのプロファイルでも同じファイルです。
+
+macOS では Homebrew で入れた tmux（3.5 以降）を使い、インストーラは tmux を入れません。無いか古いときは、ほかのものを入れた後に `brew install tmux` か `brew upgrade tmux` を表示します。Linux では、インストーラがバージョンを固定した tmux（tmux-builds の静的バイナリ）を取ってきます。
+
+プレフィックスは `Ctrl-t` で、どこでも同じです。tmux の既定のキーはそのままで、次のキーを足します。
+
+| キー | 動作 |
+|------|------|
+| `Ctrl-t t` | `Ctrl-t` そのものを送る（中の tmux や、`Ctrl-t` を使うプログラムへ） |
+| `Ctrl-t Ctrl-t` | 直前のペインへ移る |
+| `Ctrl-t h` / `j` / `k` / `l` | 左 / 下 / 上 / 右のペインへ移る（既定の `l` を置き換えます） |
+| `Ctrl-t \|` / `Ctrl-t -` | 左右 / 上下に分割する |
+| `Ctrl-t c` | 新しいウィンドウを開く |
+| `Ctrl-t r` | `~/.tmux.conf` を読み直す |
+
+分割と新しいウィンドウは、今のペインのディレクトリで開きます。
 
 ## GNU screen
 
