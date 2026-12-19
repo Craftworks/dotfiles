@@ -14,7 +14,7 @@
 # Keys (prefix is Ctrl-t, as decided in #70; capital letters need Shift):
 #   Ctrl-t N   next session-name style (numbers as in `bash run.sh samples`)
 #   Ctrl-t A   next bell style; rings the bell in window agent-2 so the mark shows
-#   Ctrl-t T   pane-border titles on/off (only on panes whose program set a title)
+#   Ctrl-t T   pane-border titles on/off (a program's own title, else its name)
 #   Ctrl-t B   ring the bell in agent-2 again (after visiting it)
 # The current choice is shown for 3 seconds after each switch.
 #
@@ -62,23 +62,38 @@ bell_styles=(
   "#81a1c1 #2e3440"   # 12 dark on light blue
 )
 
-rgb() { local h=${1#\#}; printf '%d;%d;%d' "0x${h:0:2}" "0x${h:2:2}" "0x${h:4:2}"; }
+# rgb HEX: an SGR colour argument; with SAMPLE_256=1, the 256-colour index
+# tmux falls back to (colour_find_rgb in tmux's colour.c).
+rgb() {
+  local h=${1#\#} r g b
+  r=$((16#${h:0:2})) g=$((16#${h:2:2})) b=$((16#${h:4:2}))
+  if [[ -z ${SAMPLE_256:-} ]]; then printf '2;%d;%d;%d' $r $g $b; return; fi
+  local q=(0 95 135 175 215 255) qr qg qb v
+  for v in r g b; do
+    local x=${!v} c; if ((x < 48)); then c=0; elif ((x < 114)); then c=1; else c=$(((x - 35) / 40)); fi
+    printf -v "q$v" %d $c
+  done
+  local cr=${q[$qr]} cg=${q[$qg]} cb=${q[$qb]} avg gi gv
+  avg=$(((r + g + b) / 3)); if ((avg > 238)); then gi=23; else gi=$(((avg - 3) / 10)); fi; gv=$((8 + 10 * gi))
+  local dc=$(((cr-r)**2 + (cg-g)**2 + (cb-b)**2)) dg=$(((gv-r)**2 + (gv-g)**2 + (gv-b)**2))
+  if ((cr == r && cg == g && cb == b)) || ((dc <= dg)); then printf '5;%d' $((16 + 36*qr + 6*qg + qb)); else printf '5;%d' $((232 + gi)); fi
+}
 # block BG FG TEXT [BARBG]: TEXT in the style, ending on the bar colour.
 block() {
   local on
-  if [[ $1 == - ]]; then on="\e[48;2;$(rgb "$4")m\e[1;38;2;$(rgb "$2")m"
-  else on="\e[1;48;2;$(rgb "$1");38;2;$(rgb "$2")m"; fi
-  printf '%b%s\e[0m\e[48;2;%sm' "$on" "$3" "$(rgb "$4")"
+  if [[ $1 == - ]]; then on="\e[48;$(rgb "$4")m\e[1;38;$(rgb "$2")m"
+  else on="\e[1;48;$(rgb "$1");38;$(rgb "$2")m"; fi
+  printf '%b%s\e[0m\e[48;%sm' "$on" "$3" "$(rgb "$4")"
 }
 # sample_bar SESSION-STYLE BELL-STYLE: a mock of the status line.
 sample_bar() {
   local bar='#3b4252' fg='#d8dee9' dim='#7b88a1' cur='#88c0d0' sb sf bb bf
   read -r sb sf <<<"$1"; read -r bb bf <<<"$2"
-  printf '\e[48;2;%sm' "$(rgb $bar)"
+  printf '\e[48;%sm' "$(rgb $bar)"
   block "$sb" "$sf" ' demo ' "$bar"
-  printf ' \e[1;38;2;%sm 0:main \e[0m\e[48;2;%sm' "$(rgb $cur)" "$(rgb $bar)"
+  printf ' \e[1;38;%sm 0:main \e[0m\e[48;%sm' "$(rgb $cur)" "$(rgb $bar)"
   block "$bb" "$bf" ' 1:agent-2 ! ' "$bar"
-  printf '\e[38;2;%sm 2:agent-3 %18s claude@dev  \e[38;2;%sm12/19(土) 19:31 \e[0m\n' "$(rgb $dim)" '' "$(rgb $fg)"
+  printf '\e[38;%sm 2:agent-3 %18s claude@dev  \e[38;%sm19(Sat) 20:14:39 \e[0m\n' "$(rgb $dim)" '' "$(rgb $fg)"
 }
 if [[ ${1:-} == samples ]]; then
   echo "Session name (bell fixed at 1):"
@@ -86,6 +101,10 @@ if [[ ${1:-} == samples ]]; then
   echo
   echo "Bell mark on agent-2 (session name fixed at 1):"
   for i in "${!bell_styles[@]}"; do printf ' %2d  ' $((i + 1)); sample_bar "${session_styles[0]}" "${bell_styles[$i]}"; done
+  echo
+  echo "Chosen (session 2, bell 10): 24-bit, then what tmux sends a 256-colour terminal:"
+  printf ' 24  '; sample_bar "${session_styles[1]}" "${bell_styles[9]}"
+  printf ' 256 '; SAMPLE_256=1 sample_bar "${session_styles[1]}" "${bell_styles[9]}"
   exit
 fi
 
@@ -147,7 +166,7 @@ base="$(cd "$(dirname "$0")" && pwd)"
 sock=$1 what=${2:-}
 st() { cat "$base/$1" 2>/dev/null || echo "$2"; }
 source "$base/candidates.sh"
-session=$(st session 1) bell=$(st bell 1) titles=$(st titles off)
+session=$(st session 2) bell=$(st bell 10) titles=$(st titles off)
 case $what in
   session) session=$(( session % ${#session_styles[@]} + 1 )) ;;
   bell) bell=$(( bell % ${#bell_styles[@]} + 1 )) ;;
@@ -171,7 +190,10 @@ set -g status-style 'bg=$bar,fg=$fg'
 set -g status-left-length 40
 set -g status-right-length 60
 set -g status-left '#[$sstyle] #S #[default] '
-set -g status-right '#[fg=$dim]#(whoami)@#h  #[fg=$fg]%-m/%-d(%a) %H:%M '
+# The weekday comes from date(1) in the C locale, so it reads Sat whatever
+# the server's locale; seconds need a refresh every second.
+set -g status-interval 1
+set -g status-right '#[fg=$dim]#(whoami)@#h  #[fg=$fg]#(LC_ALL=C date "+%%-d(%%a) %%H:%%M:%%S") '
 set -g window-status-separator ''
 set -g window-status-format ' #I:#W#{?window_bell_flag, !,} '
 set -g window-status-current-format '#[fg=$cur,bold] #I:#W '
@@ -184,9 +206,9 @@ set -g pane-border-lines single
 set -g pane-border-style 'fg=$border'
 set -g pane-active-border-style 'fg=$cur'
 set -g pane-border-status $([[ $titles == on ]] && echo top || echo off)
-# Only panes whose program set its own title (agents do; the host name and
-# bash's user@host are left out) get a label.
-set -g pane-border-format '#{?#{||:#{==:#{pane_title},#{host}},#{m:*@*,#{pane_title}}},,#{?pane_active,#[fg=$cur bold],#[fg=$dim]} #{pane_title} }'
+# The title a program set (agents do), else the command name; the host name
+# and bash's user@host do not count as a title.
+set -g pane-border-format '#{?pane_active,#[fg=$cur bold],#[fg=$dim]} #{?#{||:#{==:#{pane_title},#{host}},#{m:*@*,#{pane_title}}},#{pane_current_command},#{pane_title}} '
 CONF
 
 tmux -L "$sock" source-file "$base/current.conf" \; \
