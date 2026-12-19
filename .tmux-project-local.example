@@ -1,0 +1,20 @@
+# Template for ~/.tmux-project-local, which tmux-project reads. Copy it there
+# and replace every <...>:
+#   cp .tmux-project-local.example ~/.tmux-project-local
+#
+# Each line is two fields separated by spaces; blank lines and lines that
+# start with # are skipped. Names, accounts and directories use letters,
+# digits, . _ - (and / in directories).
+#
+# repos     the directory under this account's home that holds the bare
+#           repositories (<project>.git)
+# projects  the directory under each listed account's home that holds the
+#           work trees (<project>)
+repos     <repos>
+projects  <projects>
+
+# One window per line, in tab order: the window name, then the account whose
+# tmux the window joins over ssh. An account may be listed more than once.
+# window name   account
+window1         <account>
+window2         <account>

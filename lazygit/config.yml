@@ -1,0 +1,7 @@
+# lazygit config, linked by install.sh's lazygit setting.
+update:
+  # No update checks: the version is pinned in install-pins.env.
+  days: 0
+os:
+  # The edit key otherwise runs vim.
+  editPreset: nvim

@@ -23,10 +23,12 @@ fake_command() {
   chmod +x "$FAKE_BIN/$1"
 }
 
-# fake_os Darwin|Linux — what uname reports to the installer.
+# fake_os Darwin|Linux [machine] — what uname reports to the installer; the
+# machine is arm64 on Darwin and x86_64 on Linux unless given.
 fake_os() {
   local machine=x86_64
   [ "$1" = Darwin ] && machine=arm64
+  [ -z "${2:-}" ] || machine="$2"
   fake_command uname "case \"\$1\" in -m) echo $machine ;; *) echo $1 ;; esac"
 }
 
@@ -264,27 +266,17 @@ assert_portable_install() {
     .git-completion.bash .git-prompt.sh .gitconfig) <(home_links)
 }
 
-@test "screen on server links only .screenrc" {
+@test "screen is rejected as an unknown setting" {
   fake_os Linux
   echo server >"$PROFILE"
 
   run install_named screen
 
-  [ "$status" -eq 0 ]
-  diff <(echo .screenrc) <(home_links)
-}
-
-@test "cursor is reported as skipped while its files are not in the repo" {
-  [ ! -e "$REPO/cursor" ] || skip "cursor files are in the repo"
-  echo local >"$PROFILE"
-
-  run install_named cursor
-
-  [ "$status" -eq 0 ]
-  assert_output_contains 'skip cursor (cursor/ not in repo yet)'
-  assert_output_contains 'installed settings: none'
-  assert_output_contains 'skipped settings (files not in repo): cursor'
+  [ "$status" -ne 0 ]
+  assert_output_contains "'screen' is not a setting name; use one of: bash zsh tmux lazygit git nvim (see"
+  assert_output_contains 'Nothing was changed'
   [ -z "$(home_links)" ]
+  diff <(echo server) "$PROFILE"
 }
 
 @test "--help and -h list the settings and change nothing" {
@@ -293,20 +285,11 @@ assert_portable_install() {
     run install_named zsh "$flag"
 
     [ "$status" -eq 0 ]
-    for setting in bash zsh screen git nvim cursor; do
+    for setting in bash zsh tmux lazygit git nvim; do
       grep -qE "^  $setting " <<<"$output"
     done
     [ -z "$(ls -A "$TEST_HOME")" ]
   done
-}
-
-@test "--help says cursor is skipped while its files are not in the repo" {
-  [ ! -e "$REPO/cursor" ] || skip "cursor files are in the repo"
-
-  run install_named --help
-
-  [ "$status" -eq 0 ]
-  assert_output_contains 'Cursor settings and keybindings (not in the repo yet, so skipped)'
 }
 
 @test "an unknown name stops the run even when other names are valid" {
@@ -315,7 +298,7 @@ assert_portable_install() {
   run install_named zsh vim
 
   [ "$status" -ne 0 ]
-  assert_output_contains "'vim' is not a setting name; use one of: bash zsh screen git nvim cursor"
+  assert_output_contains "'vim' is not a setting name; use one of: bash zsh tmux lazygit git nvim (see"
   assert_output_contains 'Nothing was changed'
   [ -z "$(home_links)" ]
 }
@@ -323,10 +306,10 @@ assert_portable_install() {
 @test "a name the profile does not include stops the run even when others are included" {
   echo portable >"$PROFILE"
 
-  run install_named zsh screen
+  run install_named zsh tmux
 
   [ "$status" -ne 0 ]
-  assert_output_contains "'screen' is not included in profile portable"
+  assert_output_contains "'tmux' is not included in profile portable"
   assert_output_contains 'run ./install.sh with no arguments'
   [ -z "$(home_links)" ]
   diff <(echo portable) "$PROFILE"
@@ -373,16 +356,16 @@ assert_portable_install() {
 }
 
 @test "a name the chosen profile does not include changes nothing, profile file included" {
-  run install_named_answering portable zsh screen
+  run install_named_answering portable zsh tmux
 
   [ "$status" -ne 0 ]
-  assert_output_contains "'screen' is not included in profile portable"
+  assert_output_contains "'tmux' is not included in profile portable"
   assert_output_contains 're-run and choose a profile that includes it. Nothing was changed'
   [ -z "$(ls -A "$TEST_HOME")" ]
 }
 
 @test "choosing server on a non-Linux OS in a first named run changes nothing" {
-  run install_named_answering server screen
+  run install_named_answering server tmux
 
   [ "$status" -ne 0 ]
   assert_output_contains 'profile server is only allowed on linux (detected OS=darwin)'
@@ -424,10 +407,10 @@ assert_portable_install() {
 @test "a saved server profile on a non-Linux OS stops the run" {
   echo server >"$PROFILE"
 
-  run install_named screen nvim
+  run install_named tmux nvim
 
   [ "$status" -ne 0 ]
-  assert_output_contains "cannot install 'screen nvim'"
+  assert_output_contains "cannot install 'tmux nvim'"
   assert_output_contains 'profile server is only allowed on linux (detected OS=darwin)'
   assert_output_contains 'run ./install.sh with no arguments and choose portable or local'
   assert_output_contains 'Nothing was changed'
@@ -731,7 +714,7 @@ assert_no_font_step() {
 @test "no font outside macOS local with nvim" {
   fake_font_release
 
-  run install_named bash zsh screen git cursor
+  run install_named bash zsh git
   assert_no_font_step
 
   echo portable >"$PROFILE"
@@ -742,4 +725,253 @@ assert_no_font_step() {
   echo local >"$PROFILE"
   run install_named nvim
   assert_no_font_step
+}
+
+# fake_tmux <what tmux -V prints, or ''> — a tmux on PATH (macOS checks it).
+fake_tmux() {
+  fake_command tmux "[ \"\$1\" = -V ] && [ -n '$1' ] && echo '$1'; exit 0"
+}
+
+@test "tmux on macOS local with tmux 3.7 links ~/.tmux.conf and tmux-project, with no advice" {
+  echo local >"$PROFILE"
+  fake_tmux 'tmux 3.7'
+
+  run install_named tmux
+
+  [ "$status" -eq 0 ]
+  diff <(printf '%s\n' .local/bin/tmux-project .tmux.conf) <(home_links)
+  [ "$(readlink "$TEST_HOME/.tmux.conf")" = "$REPO/.tmux.conf" ]
+  [ "$(readlink "$TEST_HOME/.local/bin/tmux-project")" = "$REPO/tmux/tmux-project" ]
+  assert_output_lacks 'brew'
+  assert_output_contains 'complete — profile=local os=darwin'
+}
+
+# The other named settings, ~/.tmux.conf and tmux-project included, are all
+# linked.
+assert_local_links_without_tmux_binary() {
+  diff <(printf '%s\n' .bash_aliases .bash_aliases-darwin .bash_profile .bashrc .bashrc-darwin \
+    .git-completion.bash .git-prompt.sh .gitconfig .local/bin/tmux-project .lscolors .tmux.conf \
+    .zprofile .zshenv .zshrc) <(home_links)
+}
+
+@test "macOS tmux that reports no version: other settings installed, brew install advised, non-zero exit" {
+  echo local >"$PROFILE"
+  fake_tmux ''
+
+  run install_named bash zsh tmux git
+
+  [ "$status" -ne 0 ]
+  assert_local_links_without_tmux_binary
+  assert_output_contains 'brew install tmux'
+  assert_output_lacks 'brew upgrade tmux'
+  assert_output_lacks 'complete — profile='
+}
+
+@test "macOS without tmux on PATH advises brew install the same way" {
+  echo local >"$PROFILE"
+
+  run install_named bash zsh tmux git
+
+  [ "$status" -ne 0 ]
+  assert_local_links_without_tmux_binary
+  assert_output_contains 'brew install tmux'
+}
+
+@test "macOS tmux 3.6: other settings installed, brew upgrade advised, non-zero exit" {
+  echo local >"$PROFILE"
+  fake_tmux 'tmux 3.6'
+
+  run install_named bash zsh tmux git
+
+  [ "$status" -ne 0 ]
+  assert_local_links_without_tmux_binary
+  assert_output_contains 'brew upgrade tmux'
+  assert_output_lacks 'brew install tmux'
+  assert_output_lacks 'complete — profile='
+}
+
+# fake_release <pin key> — curl serves an archive built here from the files in
+# RELEASE and logs each call; sha256sum answers with the pin <pin key> for
+# exactly that archive.
+fake_release() {
+  CURL_LOG="$BATS_TEST_TMPDIR/curl-calls"
+  ARCHIVE="$BATS_TEST_TMPDIR/release.tar.gz"
+  (cd "$RELEASE" && tar -czf "$ARCHIVE" *)
+  cp "$ARCHIVE" "$BATS_TEST_TMPDIR/pinned.tar.gz"
+
+  fake_command sha256sum "sha=0000
+cmp -s \"\$1\" '$BATS_TEST_TMPDIR/pinned.tar.gz' && sha='$(pin "$1")'
+echo \"\$sha  -\""
+  fake_command curl "echo \"\$*\" >>'$CURL_LOG'
+while [ \$# -gt 1 ]; do [ \"\$1\" != -o ] || cp '$ARCHIVE' \"\$2\"; shift; done
+printf 200"
+}
+
+# fake_tmux_release <pin suffix> — a Linux server where tmux is all there is to
+# download; the archive, like the real one, holds only the file tmux.
+fake_tmux_release() {
+  TMUX_VERSION="$(pin TMUX_VERSION)"
+  TMUX_DIR="$TEST_HOME/.local/tmux/$TMUX_VERSION"
+  RELEASE="$BATS_TEST_TMPDIR/release"
+  echo server >"$PROFILE"
+
+  mkdir "$RELEASE"
+  printf '#!/bin/sh\necho "tmux %s"\n' "$TMUX_VERSION" >"$RELEASE/tmux"
+  chmod +x "$RELEASE/tmux"
+  fake_release "TMUX_SHA256_$1"
+}
+
+# assert_pinned_tmux <asset arch> — downloaded for that architecture, unpacked
+# to the versioned directory and linked, next to ~/.tmux.conf; server gets no
+# tmux-project.
+assert_pinned_tmux() {
+  grep -qF "/tmux/tmux-builds/releases/download/v$TMUX_VERSION/tmux-$TMUX_VERSION-linux-$1.tar.gz" "$CURL_LOG"
+  [ -x "$TMUX_DIR/tmux" ]
+  diff <(printf '%s\n' .local/bin/tmux .tmux.conf) <(home_links)
+  [ "$(readlink "$TEST_HOME/.local/bin/tmux")" = "$TMUX_DIR/tmux" ]
+  [ "$(readlink "$TEST_HOME/.tmux.conf")" = "$REPO/.tmux.conf" ]
+}
+
+@test "tmux on Linux x86_64 installs the pinned x86_64 build" {
+  fake_os Linux x86_64
+  fake_tmux_release linux_x86_64
+
+  run install_named tmux
+
+  [ "$status" -eq 0 ]
+  assert_pinned_tmux x86_64
+}
+
+@test "tmux on Linux aarch64 installs the pinned arm64 build" {
+  fake_os Linux aarch64
+  fake_tmux_release linux_arm64
+
+  run install_named tmux
+
+  [ "$status" -eq 0 ]
+  assert_pinned_tmux arm64
+}
+
+@test "tmux on Linux reuses an unpacked pinned version and downloads nothing" {
+  fake_os Linux
+  fake_tmux_release linux_x86_64
+  mkdir -p "$TMUX_DIR"
+  cp "$RELEASE/tmux" "$TMUX_DIR/tmux"
+
+  run install_named tmux
+
+  [ "$status" -eq 0 ]
+  [ ! -e "$CURL_LOG" ]
+  assert_output_contains "reusing earlier unpack at $TMUX_DIR"
+  [ "$(readlink "$TEST_HOME/.local/bin/tmux")" = "$TMUX_DIR/tmux" ]
+}
+
+@test "tmux on Linux stops on a sha256 mismatch and places nothing" {
+  fake_os Linux
+  fake_tmux_release linux_x86_64
+  # Still holds a working tmux, so only the checksum can refuse it.
+  echo 'extra' >"$RELEASE/extra"
+  (cd "$RELEASE" && tar -czf "$ARCHIVE" tmux extra)
+
+  run install_named tmux
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "sha256 mismatch for tmux-$TMUX_VERSION-linux-x86_64.tar.gz"
+  assert_output_contains 'stopped at the tmux step'
+  [ ! -e "$TEST_HOME/.local/tmux" ] || [ -z "$(ls -A "$TEST_HOME/.local/tmux")" ]
+  [ ! -e "$TEST_HOME/.local/bin/tmux" ]
+}
+
+# fake_lazygit_release <pin suffix> [profile] — lazygit is all there is to
+# download (profile local unless given); the archive, like the real one, holds
+# LICENSE, README.md and lazygit. git on PATH is new enough unless a test
+# replaces it.
+fake_lazygit_release() {
+  LAZYGIT_VERSION="$(pin LAZYGIT_VERSION)"
+  LAZYGIT_DIR="$TEST_HOME/.local/lazygit/$LAZYGIT_VERSION"
+  RELEASE="$BATS_TEST_TMPDIR/release"
+  echo "${2:-local}" >"$PROFILE"
+  fake_command git "echo 'git version 2.32.0'"
+
+  mkdir "$RELEASE"
+  printf '#!/bin/sh\necho "version=%s"\n' "$LAZYGIT_VERSION" >"$RELEASE/lazygit"
+  chmod +x "$RELEASE/lazygit"
+  echo 'license' >"$RELEASE/LICENSE"
+  echo 'readme' >"$RELEASE/README.md"
+  fake_release "LAZYGIT_SHA256_$1"
+}
+
+# assert_pinned_lazygit <asset os_arch> <config path under HOME> — downloaded
+# for that OS and architecture, unpacked to the versioned directory and linked,
+# and the config linked at that path; nothing else.
+assert_pinned_lazygit() {
+  grep -qF "/jesseduffield/lazygit/releases/download/v$LAZYGIT_VERSION/lazygit_${LAZYGIT_VERSION}_$1.tar.gz" "$CURL_LOG"
+  [ -x "$LAZYGIT_DIR/lazygit" ]
+  diff <(printf '%s\n' "$2" .local/bin/lazygit | LC_ALL=C sort) <(home_links)
+  [ "$(readlink "$TEST_HOME/.local/bin/lazygit")" = "$LAZYGIT_DIR/lazygit" ]
+  [ "$(readlink "$TEST_HOME/$2")" = "$REPO/lazygit/config.yml" ]
+}
+
+@test "lazygit on Linux x86_64 installs the pinned build and links the config under ~/.config" {
+  fake_os Linux x86_64
+  fake_lazygit_release linux_x86_64 server
+
+  run install_named lazygit
+
+  [ "$status" -eq 0 ]
+  assert_pinned_lazygit linux_x86_64 .config/lazygit/config.yml
+  assert_output_lacks 'warning'
+}
+
+@test "lazygit on Linux aarch64 installs the pinned arm64 build" {
+  fake_os Linux aarch64
+  fake_lazygit_release linux_arm64
+
+  run install_named lazygit
+
+  [ "$status" -eq 0 ]
+  assert_pinned_lazygit linux_arm64 .config/lazygit/config.yml
+}
+
+@test "lazygit on macOS arm64 installs the pinned build and links the config under Application Support" {
+  fake_lazygit_release darwin_arm64
+
+  run install_named lazygit
+
+  [ "$status" -eq 0 ]
+  assert_pinned_lazygit darwin_arm64 'Library/Application Support/lazygit/config.yml'
+}
+
+@test "lazygit on macOS x86_64 installs the pinned x86_64 build" {
+  fake_os Darwin x86_64
+  fake_lazygit_release darwin_x86_64
+
+  run install_named lazygit
+
+  [ "$status" -eq 0 ]
+  assert_pinned_lazygit darwin_x86_64 'Library/Application Support/lazygit/config.yml'
+}
+
+@test "lazygit links its config under XDG_CONFIG_HOME when that is set, as lazygit reads it" {
+  fake_lazygit_release darwin_arm64
+
+  run env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" XDG_CONFIG_HOME="$TEST_HOME/xdg" \
+    PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" lazygit </dev/null
+
+  [ "$status" -eq 0 ]
+  assert_pinned_lazygit darwin_arm64 xdg/lazygit/config.yml
+}
+
+@test "lazygit with git older than 2.32 is installed anyway, with a warning, and exits 0" {
+  fake_os Linux
+  fake_lazygit_release linux_x86_64 server
+  fake_command git "echo 'git version 2.31.8'"
+
+  run install_named lazygit
+
+  [ "$status" -eq 0 ]
+  assert_pinned_lazygit linux_x86_64 .config/lazygit/config.yml
+  assert_output_contains 'lazygit — warning:'
+  assert_output_contains 'git version 2.31.8; lazygit needs git 2.32 or later and will not start'
+  assert_output_contains 'complete — profile=server os=linux'
 }
