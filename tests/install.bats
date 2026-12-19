@@ -266,14 +266,17 @@ assert_portable_install() {
     .git-completion.bash .git-prompt.sh .gitconfig) <(home_links)
 }
 
-@test "screen on server links only .screenrc" {
+@test "screen is rejected as an unknown setting" {
   fake_os Linux
   echo server >"$PROFILE"
 
   run install_named screen
 
-  [ "$status" -eq 0 ]
-  diff <(echo .screenrc) <(home_links)
+  [ "$status" -ne 0 ]
+  assert_output_contains "'screen' is not a setting name; use one of: bash zsh tmux git nvim (see"
+  assert_output_contains 'Nothing was changed'
+  [ -z "$(home_links)" ]
+  diff <(echo server) "$PROFILE"
 }
 
 @test "--help and -h list the settings and change nothing" {
@@ -282,7 +285,7 @@ assert_portable_install() {
     run install_named zsh "$flag"
 
     [ "$status" -eq 0 ]
-    for setting in bash zsh screen tmux git nvim; do
+    for setting in bash zsh tmux git nvim; do
       grep -qE "^  $setting " <<<"$output"
     done
     [ -z "$(ls -A "$TEST_HOME")" ]
@@ -295,7 +298,7 @@ assert_portable_install() {
   run install_named zsh vim
 
   [ "$status" -ne 0 ]
-  assert_output_contains "'vim' is not a setting name; use one of: bash zsh screen tmux git nvim (see"
+  assert_output_contains "'vim' is not a setting name; use one of: bash zsh tmux git nvim (see"
   assert_output_contains 'Nothing was changed'
   [ -z "$(home_links)" ]
 }
@@ -303,10 +306,10 @@ assert_portable_install() {
 @test "a name the profile does not include stops the run even when others are included" {
   echo portable >"$PROFILE"
 
-  run install_named zsh screen
+  run install_named zsh tmux
 
   [ "$status" -ne 0 ]
-  assert_output_contains "'screen' is not included in profile portable"
+  assert_output_contains "'tmux' is not included in profile portable"
   assert_output_contains 'run ./install.sh with no arguments'
   [ -z "$(home_links)" ]
   diff <(echo portable) "$PROFILE"
@@ -353,16 +356,16 @@ assert_portable_install() {
 }
 
 @test "a name the chosen profile does not include changes nothing, profile file included" {
-  run install_named_answering portable zsh screen
+  run install_named_answering portable zsh tmux
 
   [ "$status" -ne 0 ]
-  assert_output_contains "'screen' is not included in profile portable"
+  assert_output_contains "'tmux' is not included in profile portable"
   assert_output_contains 're-run and choose a profile that includes it. Nothing was changed'
   [ -z "$(ls -A "$TEST_HOME")" ]
 }
 
 @test "choosing server on a non-Linux OS in a first named run changes nothing" {
-  run install_named_answering server screen
+  run install_named_answering server tmux
 
   [ "$status" -ne 0 ]
   assert_output_contains 'profile server is only allowed on linux (detected OS=darwin)'
@@ -404,10 +407,10 @@ assert_portable_install() {
 @test "a saved server profile on a non-Linux OS stops the run" {
   echo server >"$PROFILE"
 
-  run install_named screen nvim
+  run install_named tmux nvim
 
   [ "$status" -ne 0 ]
-  assert_output_contains "cannot install 'screen nvim'"
+  assert_output_contains "cannot install 'tmux nvim'"
   assert_output_contains 'profile server is only allowed on linux (detected OS=darwin)'
   assert_output_contains 'run ./install.sh with no arguments and choose portable or local'
   assert_output_contains 'Nothing was changed'
@@ -711,7 +714,7 @@ assert_no_font_step() {
 @test "no font outside macOS local with nvim" {
   fake_font_release
 
-  run install_named bash zsh screen git
+  run install_named bash zsh git
   assert_no_font_step
 
   echo portable >"$PROFILE"

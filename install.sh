@@ -104,13 +104,13 @@ dotfiles_detect_os() {
 }
 
 # Every setting name (GLOSSARY: セッティング), in the order they are installed.
-ALL_SETTINGS='bash zsh screen tmux git nvim'
+ALL_SETTINGS='bash zsh tmux git nvim'
 
 dotfiles_profile_settings() {
   case "$1" in
     portable) printf '%s\n' 'bash zsh nvim' ;;
     local) printf '%s\n' "$ALL_SETTINGS" ;;
-    server) printf '%s\n' 'bash screen tmux nvim' ;;
+    server) printf '%s\n' 'bash tmux nvim' ;;
   esac
 }
 
@@ -118,7 +118,6 @@ dotfiles_setting_summary() {
   case "$1" in
     bash) printf '%s\n' 'bash startup and alias files (local: also git prompt and completion)' ;;
     zsh) printf '%s\n' '.zshenv, .zprofile, .zshrc, .lscolors' ;;
-    screen) printf '%s\n' '.screenrc' ;;
     tmux) printf '%s\n' '.tmux.conf (macOS: checks for tmux 3.5 or later; Linux: pinned tmux)' ;;
     git) printf '%s\n' '.gitconfig' ;;
     nvim) printf '%s\n' 'pinned Neovim, nvim and vi links, init.vim (local, server: plugins; macOS local: Nerd Font)' ;;
@@ -270,7 +269,6 @@ dotfiles_plan_links() {
         fi
         ;;
       zsh) files='.zshenv .zprofile .zshrc .lscolors' ;;
-      screen) files='.screenrc' ;;
       tmux) files='.tmux.conf' ;;
       git) files='.gitconfig' ;;
       nvim)

@@ -15,8 +15,8 @@ Craftworks の個人用 dotfiles です。自分の Mac / Windows / Linux サー
 | プロファイル | Linux | macOS | Windows |
 |--------------|-------|-------|---------|
 | `portable` | 最小限の shell 設定（bash / zsh）、Neovim（プラグインなし） | 同左 | PowerShell profile、Neovim（プラグインなし） |
-| `local` | shell 設定（bash / zsh）、screen、tmux、Neovim + プラグイン | shell 設定（bash / zsh。brew / muse / Claude 関連を含む）、screen、tmux、Neovim + プラグイン、Nerd Font、Neovide（任意） | PowerShell profile、git、Neovim + プラグイン |
-| `server` | screen、tmux、最小限の bash、Neovim + プラグイン | 選べません | 選べません |
+| `local` | shell 設定（bash / zsh）、tmux、Neovim + プラグイン | shell 設定（bash / zsh。brew / muse / Claude 関連を含む）、tmux、Neovim + プラグイン、Nerd Font、Neovide（任意） | PowerShell profile、git、Neovim + プラグイン |
+| `server` | tmux、最小限の bash、Neovim + プラグイン | 選べません | 選べません |
 
 選んだプロファイルは `~/.dotfiles-profile` に保存され、Neovim の設定もこれを読みます。
 
@@ -29,7 +29,6 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 | `bash` | bash の起動ファイルとエイリアス（OS 別を含む）。`local` では git のプロンプトと補完も | すべて |
 | `zsh` | `.zshenv` / `.zprofile` / `.zshrc` / `.lscolors` | `portable`、`local` |
 | `nvim` | Neovim、`nvim` / `vi` コマンド、`init.vim`。`portable` 以外ではプラグインも。macOS の `local` では Nerd Font も | すべて |
-| `screen` | `.screenrc` | `local`、`server` |
 | `tmux` | `.tmux.conf`。Linux では tmux 本体も（macOS は Homebrew の tmux を使います） | `local`、`server` |
 | `git` | `.gitconfig` | `local` |
 
@@ -83,7 +82,3 @@ macOS では Homebrew で入れた tmux（3.5 以降）を使い、インスト�
 | `Ctrl-t r` | `~/.tmux.conf` を読み直す |
 
 分割と新しいウィンドウは、今のペインのディレクトリで開きます。
-
-## GNU screen
-
-macOS の `local` と Linux の `server` では `.screenrc` を入れます。
