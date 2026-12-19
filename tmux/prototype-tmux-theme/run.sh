@@ -8,13 +8,13 @@
 #   - whether pane borders carry a title
 #
 #   bash run.sh          start a fresh prototype session (ends a previous one)
+#   bash run.sh samples  print every candidate as a mock status line
 #   bash run.sh clean    end it and delete ~/.cache/tmux-prototype-79
 #
 # Keys (prefix is Ctrl-t, as decided in #70; capital letters need Shift):
-#   Ctrl-t N   next session-name style   (1 frost block, 2 blue block, 3 purple text)
-#   Ctrl-t A   next bell style           (1 purple, 2 soft red, 3 orange);
-#              rings the bell in window agent-2 so the mark shows
-#   Ctrl-t T   pane-border titles on/off
+#   Ctrl-t N   next session-name style (numbers as in `bash run.sh samples`)
+#   Ctrl-t A   next bell style; rings the bell in window agent-2 so the mark shows
+#   Ctrl-t T   pane-border titles on/off (only on panes whose program set a title)
 #   Ctrl-t B   ring the bell in agent-2 again (after visiting it)
 # The current choice is shown for 3 seconds after each switch.
 #
@@ -30,16 +30,76 @@ t() { tmux -u -L "$sock" -f "$base/tmux.conf" "$@"; }
 
 command -v tmux >/dev/null || die "tmux is not installed (macOS: brew install tmux)"
 
+# Candidates, "background foreground": nord colours only; "-" = no background.
+# polar night #2e3440 #3b4252 #434c5e #4c566a, snow #d8dee9 #eceff4,
+# frost #8fbcbb #88c0d0 #81a1c1 #5e81ac, aurora #bf616a #d08770 #ebcb8b #a3be8c #b48ead
+session_styles=(
+  "#4c566a #8fbcbb"   #  1 frost on grey
+  "#5e81ac #eceff4"   #  2 white on blue
+  "- #b48ead"         #  3 purple text
+  "#434c5e #88c0d0"   #  4 cyan on dark grey
+  "#4c566a #a3be8c"   #  5 green on grey
+  "#4c566a #b48ead"   #  6 purple on grey
+  "#4c566a #ebcb8b"   #  7 yellow on grey
+  "#81a1c1 #2e3440"   #  8 dark on light blue
+  "#8fbcbb #2e3440"   #  9 dark on frost
+  "#a3be8c #2e3440"   # 10 dark on green
+  "#b48ead #2e3440"   # 11 dark on purple
+  "- #a3be8c"         # 12 green text
+)
+bell_styles=(
+  "#b48ead #2e3440"   #  1 dark on purple
+  "#bf616a #eceff4"   #  2 white on red
+  "#d08770 #2e3440"   #  3 dark on orange
+  "#5e81ac #eceff4"   #  4 white on blue
+  "#a3be8c #2e3440"   #  5 dark on green
+  "#4c566a #ebcb8b"   #  6 yellow on grey
+  "#4c566a #d08770"   #  7 orange on grey
+  "#4c566a #bf616a"   #  8 red on grey
+  "#4c566a #b48ead"   #  9 purple on grey
+  "- #d08770"         # 10 orange text
+  "- #bf616a"         # 11 red text
+  "#81a1c1 #2e3440"   # 12 dark on light blue
+)
+
+rgb() { local h=${1#\#}; printf '%d;%d;%d' "0x${h:0:2}" "0x${h:2:2}" "0x${h:4:2}"; }
+# block BG FG TEXT [BARBG]: TEXT in the style, ending on the bar colour.
+block() {
+  local on
+  if [[ $1 == - ]]; then on="\e[48;2;$(rgb "$4")m\e[1;38;2;$(rgb "$2")m"
+  else on="\e[1;48;2;$(rgb "$1");38;2;$(rgb "$2")m"; fi
+  printf '%b%s\e[0m\e[48;2;%sm' "$on" "$3" "$(rgb "$4")"
+}
+# sample_bar SESSION-STYLE BELL-STYLE: a mock of the status line.
+sample_bar() {
+  local bar='#3b4252' fg='#d8dee9' dim='#7b88a1' cur='#88c0d0' sb sf bb bf
+  read -r sb sf <<<"$1"; read -r bb bf <<<"$2"
+  printf '\e[48;2;%sm' "$(rgb $bar)"
+  block "$sb" "$sf" ' demo ' "$bar"
+  printf ' \e[1;38;2;%sm 0:main \e[0m\e[48;2;%sm' "$(rgb $cur)" "$(rgb $bar)"
+  block "$bb" "$bf" ' 1:agent-2 ! ' "$bar"
+  printf '\e[38;2;%sm 2:agent-3 %18s claude@dev  \e[38;2;%sm12/19(土) 19:31 \e[0m\n' "$(rgb $dim)" '' "$(rgb $fg)"
+}
+if [[ ${1:-} == samples ]]; then
+  echo "Session name (bell fixed at 1):"
+  for i in "${!session_styles[@]}"; do printf ' %2d  ' $((i + 1)); sample_bar "${session_styles[$i]}" "${bell_styles[0]}"; done
+  echo
+  echo "Bell mark on agent-2 (session name fixed at 1):"
+  for i in "${!bell_styles[@]}"; do printf ' %2d  ' $((i + 1)); sample_bar "${session_styles[0]}" "${bell_styles[$i]}"; done
+  exit
+fi
+
 tmux -L "$sock" kill-server 2>/dev/null || true
 rm -rf "$base"
 if [[ ${1:-} == clean ]]; then
   echo "prototype: cleaned up"
   exit
 fi
-[[ $# -eq 0 ]] || die "usage: bash run.sh [clean]"
+[[ $# -eq 0 ]] || die "usage: bash run.sh [samples | clean]"
 [[ -z ${TMUX:-} ]] || die "run this outside tmux (an iTerm2 tmux -CC tab is fine)"
 
 mkdir -p "$base/practice/src"
+declare -p session_styles bell_styles > "$base/candidates.sh"
 
 cat > "$base/practice/src/app.py" <<'PY'
 def parse(line):
@@ -86,10 +146,11 @@ set -euo pipefail
 base="$(cd "$(dirname "$0")" && pwd)"
 sock=$1 what=${2:-}
 st() { cat "$base/$1" 2>/dev/null || echo "$2"; }
+source "$base/candidates.sh"
 session=$(st session 1) bell=$(st bell 1) titles=$(st titles off)
 case $what in
-  session) session=$(( session % 3 + 1 )) ;;
-  bell) bell=$(( bell % 3 + 1 )) ;;
+  session) session=$(( session % ${#session_styles[@]} + 1 )) ;;
+  bell) bell=$(( bell % ${#bell_styles[@]} + 1 )) ;;
   titles) [[ $titles == on ]] && titles=off || titles=on ;;
 esac
 echo "$session" > "$base/session"; echo "$bell" > "$base/bell"; echo "$titles" > "$base/titles"
@@ -98,16 +159,9 @@ echo "$session" > "$base/session"; echo "$bell" > "$base/bell"; echo "$titles" >
 # frost #8fbcbb #88c0d0 #81a1c1 #5e81ac, aurora #bf616a #d08770 #ebcb8b #a3be8c #b48ead
 bar=#3b4252 fg=#d8dee9 dim=#7b88a1 cur=#88c0d0 border=#434c5e
 
-case $session in
-  1) sstyle='bg=#4c566a,fg=#8fbcbb,bold' sname='frost block' ;;
-  2) sstyle='bg=#5e81ac,fg=#eceff4,bold' sname='blue block' ;;
-  3) sstyle='fg=#b48ead,bold'            sname='purple text' ;;
-esac
-case $bell in
-  1) bstyle='bg=#b48ead,fg=#2e3440,bold' bname='purple' ;;
-  2) bstyle='bg=#bf616a,fg=#eceff4,bold' bname='soft red' ;;
-  3) bstyle='bg=#d08770,fg=#2e3440,bold' bname='orange' ;;
-esac
+style() { local b f; read -r b f <<<"$1"; [[ $b == - ]] && echo "fg=$f,bold" || echo "bg=$b,fg=$f,bold"; }
+sstyle=$(style "${session_styles[$((session - 1))]}")
+bstyle=$(style "${bell_styles[$((bell - 1))]}")
 
 cat > "$base/current.conf" <<CONF
 set -g status on
@@ -117,7 +171,7 @@ set -g status-style 'bg=$bar,fg=$fg'
 set -g status-left-length 40
 set -g status-right-length 60
 set -g status-left '#[$sstyle] #S #[default] '
-set -g status-right '#[fg=$dim]#(whoami)@#h  #[fg=$fg]%-m/%-d %a %H:%M '
+set -g status-right '#[fg=$dim]#(whoami)@#h  #[fg=$fg]%-m/%-d(%a) %H:%M '
 set -g window-status-separator ''
 set -g window-status-format ' #I:#W#{?window_bell_flag, !,} '
 set -g window-status-current-format '#[fg=$cur,bold] #I:#W '
@@ -130,11 +184,13 @@ set -g pane-border-lines single
 set -g pane-border-style 'fg=$border'
 set -g pane-active-border-style 'fg=$cur'
 set -g pane-border-status $([[ $titles == on ]] && echo top || echo off)
-set -g pane-border-format '#{?pane_active,#[fg=$cur bold],#[fg=$dim]} #{pane_current_command}#{?#{!=:#{pane_title},#{host}},: #{pane_title},} '
+# Only panes whose program set its own title (agents do; the host name and
+# bash's user@host are left out) get a label.
+set -g pane-border-format '#{?#{||:#{==:#{pane_title},#{host}},#{m:*@*,#{pane_title}}},,#{?pane_active,#[fg=$cur bold],#[fg=$dim]} #{pane_title} }'
 CONF
 
 tmux -L "$sock" source-file "$base/current.conf" \; \
-  display-message -d 3000 "PROTOTYPE  session: $session $sname  /  bell: $bell $bname  /  border titles: $titles    [Ctrl-t N, Ctrl-t A, Ctrl-t T]"
+  display-message -d 3000 "PROTOTYPE  session: $session  /  bell: $bell  /  border titles: $titles    [Ctrl-t N, Ctrl-t A, Ctrl-t T]"
 
 # Show the bell style on a window that is not on screen.
 if [[ $what == bell || $what == bell-again || -z $what ]]; then
