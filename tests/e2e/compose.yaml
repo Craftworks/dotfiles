@@ -1,0 +1,14 @@
+# Started and stopped by tests/e2e/server.sh, which passes the public key.
+name: dotfiles-e2e
+services:
+  server:
+    build: .
+    hostname: e2e
+    ports:
+      - "127.0.0.1:2222:22"
+    environment:
+      E2E_AUTHORIZED_KEY: ${E2E_AUTHORIZED_KEY:-}
+    volumes:
+      - hostkeys:/etc/ssh/hostkeys
+volumes:
+  hostkeys:
