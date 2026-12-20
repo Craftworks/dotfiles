@@ -48,6 +48,7 @@ iTerm2 の全体の設定:
 - [ ] Allow sending of clipboard contents: Never。
 - [ ] Use "tmux" profile rather than profile of the connecting session: オフ。
 - [ ] Open tmux windows as: Tabs in the attaching window。
+- [ ] Automatically bury the tmux client session after connecting: オン（`tmux -CC` を実行した側のタブを隠す）。
 - [ ] Native full screen windows: 既定（オン）のまま。
 - [ ] macOS のシステム設定で、iTerm2 の通知を許可する。
 
