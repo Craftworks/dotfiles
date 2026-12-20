@@ -29,8 +29,10 @@ there as on any server.
 
 The key pair is made for this use only, on the first up, in
 $STATE_DIR (outside the repository; nothing there is
-committed). The container's host key is kept in a Docker volume, so the
-known_hosts file there stays valid after down and up.
+committed). The container's host key is kept in a Docker volume, so it stays
+the same after down and up. If the volume is gone (docker volume rm, or a
+new Docker VM), up removes the known_hosts file there before it makes a new
+one.
 
 Needs a running Docker on this machine (for example: colima start). Uses the
 current Docker context and mounts no host directory.
@@ -67,6 +69,10 @@ e2e_up() {
     exit 1
   fi
   e2e_prepare_keys
+  # A missing volume means a new host key, which the old known_hosts rejects.
+  if ! docker volume inspect dotfiles-e2e_hostkeys >/dev/null 2>&1; then
+    rm -f "$STATE_DIR/known_hosts"
+  fi
   E2E_AUTHORIZED_KEY="$(cat "$KEY.pub")" e2e_compose up -d
   for ((i = 0; i < 30; i++)); do
     if ssh -F "$SSH_CONFIG" -o BatchMode=yes -o ConnectTimeout=2 e2e true 2>/dev/null; then
