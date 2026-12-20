@@ -279,6 +279,18 @@ assert_portable_install() {
   diff <(echo server) "$PROFILE"
 }
 
+@test "cursor is rejected as an unknown setting" {
+  echo local >"$PROFILE"
+
+  run install_named cursor
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "'cursor' is not a setting name; use one of: bash zsh tmux lazygit git nvim (see"
+  assert_output_contains 'Nothing was changed'
+  [ -z "$(home_links)" ]
+  diff <(echo local) "$PROFILE"
+}
+
 @test "--help and -h list the settings and change nothing" {
   local flag setting
   for flag in --help -h; do
@@ -974,4 +986,87 @@ assert_pinned_lazygit() {
   assert_output_contains 'lazygit — warning:'
   assert_output_contains 'git version 2.31.8; lazygit needs git 2.32 or later and will not start'
   assert_output_contains 'complete — profile=server os=linux'
+}
+
+# fake_server_releases — a Linux x86_64 server with Neovim and plug.vim in
+# place, where tmux and lazygit are the downloads: curl serves the archive the
+# URL names and logs each call, and sha256sum answers each archive's pin and
+# plug.vim's.
+fake_server_releases() {
+  local dir="$BATS_TEST_TMPDIR/releases"
+  CURL_LOG="$BATS_TEST_TMPDIR/curl-calls"
+  TMUX_DIR="$TEST_HOME/.local/tmux/$(pin TMUX_VERSION)"
+  LAZYGIT_DIR="$TEST_HOME/.local/lazygit/$(pin LAZYGIT_VERSION)"
+  fake_os Linux x86_64
+  fake_pinned_nvim
+  mkdir -p "$TEST_HOME/.local/share/nvim/site/autoload" "$dir/tmux" "$dir/lazygit"
+  touch "$TEST_HOME/.local/share/nvim/site/autoload/plug.vim"
+  fake_command git "echo 'git version 2.39.5'"
+
+  printf '#!/bin/sh\necho "tmux %s"\n' "$(pin TMUX_VERSION)" >"$dir/tmux/tmux"
+  printf '#!/bin/sh\necho "version=%s"\n' "$(pin LAZYGIT_VERSION)" >"$dir/lazygit/lazygit"
+  chmod +x "$dir/tmux/tmux" "$dir/lazygit/lazygit"
+  echo 'license' >"$dir/lazygit/LICENSE"
+  echo 'readme' >"$dir/lazygit/README.md"
+  (cd "$dir/tmux" && tar -czf "$dir/tmux.tar.gz" tmux)
+  (cd "$dir/lazygit" && tar -czf "$dir/lazygit.tar.gz" LICENSE README.md lazygit)
+
+  fake_command sha256sum "sha=0000
+case \"\$1\" in */plug.vim) sha='$(pin VIM_PLUG_SHA256)' ;; esac
+cmp -s \"\$1\" '$dir/tmux.tar.gz' && sha='$(pin TMUX_SHA256_linux_x86_64)'
+cmp -s \"\$1\" '$dir/lazygit.tar.gz' && sha='$(pin LAZYGIT_SHA256_linux_x86_64)'
+echo \"\$sha  -\""
+  fake_command curl "echo \"\$*\" >>'$CURL_LOG'
+case \"\$*\" in
+  */tmux-builds/*) src='$dir/tmux.tar.gz' ;;
+  */lazygit/*) src='$dir/lazygit.tar.gz' ;;
+  *) exit 22 ;;
+esac
+while [ \$# -gt 1 ]; do [ \"\$1\" != -o ] || cp \"\$src\" \"\$2\"; shift; done
+printf 200"
+}
+
+# Exactly the links of a server run on Linux: bash, tmux (no tmux-project),
+# lazygit and nvim, each pointing where it should.
+assert_server_install() {
+  local rel
+  diff <(printf '%s\n' .bash_aliases .bash_aliases-linux .bash_profile .bashrc .bashrc-linux \
+    .config/lazygit/config.yml .config/nvim/init.vim .local/bin/lazygit .local/bin/nvim \
+    .local/bin/tmux .local/bin/vi .tmux.conf) <(home_links)
+  for rel in .bash_aliases .bash_aliases-linux .bash_profile .bashrc .bashrc-linux .tmux.conf; do
+    [ "$(readlink "$TEST_HOME/$rel")" = "$REPO/$rel" ]
+  done
+  [ "$(readlink "$TEST_HOME/.config/lazygit/config.yml")" = "$REPO/lazygit/config.yml" ]
+  [ "$(readlink "$TEST_HOME/.config/nvim/init.vim")" = "$REPO/nvim/init.vim" ]
+  [ "$(readlink "$TEST_HOME/.local/bin/nvim")" = "$NVIM_BIN" ]
+  [ "$(readlink "$TEST_HOME/.local/bin/vi")" = "$NVIM_BIN" ]
+  [ "$(readlink "$TEST_HOME/.local/bin/tmux")" = "$TMUX_DIR/tmux" ]
+  [ "$(readlink "$TEST_HOME/.local/bin/lazygit")" = "$LAZYGIT_DIR/lazygit" ]
+  diff <(echo server) "$PROFILE"
+}
+
+@test "server on Linux with no arguments installs every setting, and a re-run downloads nothing" {
+  fake_server_releases
+
+  run install_answering server
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'installed settings: bash tmux lazygit nvim'
+  assert_output_contains 'complete — profile=server os=linux'
+  assert_output_lacks 'warning'
+  [ "$(grep -c . "$CURL_LOG")" -eq 2 ]
+  grep -qF "/tmux-builds/releases/download/v$(pin TMUX_VERSION)/" "$CURL_LOG"
+  grep -qF "/lazygit/releases/download/v$(pin LAZYGIT_VERSION)/" "$CURL_LOG"
+  assert_server_install
+
+  rm "$CURL_LOG"
+  run install_answering server
+
+  [ "$status" -eq 0 ]
+  [ ! -e "$CURL_LOG" ]
+  assert_output_contains "tmux — reusing earlier unpack at $TMUX_DIR"
+  assert_output_contains "lazygit — reusing earlier unpack at $LAZYGIT_DIR"
+  assert_output_contains "link $TEST_HOME/.tmux.conf: already correct -> $REPO/.tmux.conf"
+  assert_output_contains 'complete — profile=server os=linux'
+  assert_server_install
 }
