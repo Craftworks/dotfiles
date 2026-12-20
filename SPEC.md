@@ -15,8 +15,8 @@ Craftworks の個人用 dotfiles です。自分の Mac / Windows / Linux サー
 | プロファイル | Linux | macOS | Windows |
 |--------------|-------|-------|---------|
 | `portable` | 最小限の shell 設定（bash / zsh）、Neovim（プラグインなし） | 同左 | PowerShell profile、Neovim（プラグインなし） |
-| `local` | shell 設定（bash / zsh）、screen、Neovim + プラグイン、Cursor 設定 | shell 設定（bash / zsh。brew / muse / Claude 関連を含む）、screen、Neovim + プラグイン、Nerd Font、Neovide（任意）、Cursor 設定 | PowerShell profile、git、Neovim + プラグイン、Cursor 設定 |
-| `server` | screen、最小限の bash、Neovim + プラグイン | 選べません | 選べません |
+| `local` | shell 設定（bash / zsh）、tmux、lazygit、Neovim + プラグイン | shell 設定（bash / zsh。brew / muse / Claude 関連を含む）、tmux、lazygit、Neovim + プラグイン、Nerd Font、Neovide（任意） | PowerShell profile、git、Neovim + プラグイン |
+| `server` | tmux、lazygit、最小限の bash、Neovim + プラグイン | 選べません | 選べません |
 
 選んだプロファイルは `~/.dotfiles-profile` に保存され、Neovim の設定もこれを読みます。
 
@@ -29,9 +29,9 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 | `bash` | bash の起動ファイルとエイリアス（OS 別を含む）。`local` では git のプロンプトと補完も | すべて |
 | `zsh` | `.zshenv` / `.zprofile` / `.zshrc` / `.lscolors` | `portable`、`local` |
 | `nvim` | Neovim、`nvim` / `vi` コマンド、`init.vim`。`portable` 以外ではプラグインも。macOS の `local` では Nerd Font も | すべて |
-| `screen` | `.screenrc` | `local`、`server` |
+| `tmux` | `.tmux.conf`。Linux では tmux 本体も。`local` では `tmux-project` も | `local`、`server` |
+| `lazygit` | lazygit 本体（バージョン固定）とその設定（更新を確かめず、編集のキーで Neovim を開く） | `local`、`server` |
 | `git` | `.gitconfig` | `local` |
-| `cursor` | Cursor の設定とキーバインド（[まだ用意していません](https://github.com/Craftworks/dotfiles/issues/5)） | `local` |
 
 ## シェル
 
@@ -43,7 +43,7 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 
 ## エディタ
 
-Neovim の設定は `nvim/init.vim` と、Neovide だけが読む `nvim/neovide.vim` です。インストーラは `init.vim` を `~/.config/nvim/init.vim`（Windows は `%LOCALAPPDATA%\nvim`）にリンクします。プラグインは `portable` 以外で vim-plug により入ります。ファイルツリーもその 1 つです（下の節）。プラグインが入っていれば、保存時に lint します（その linter がマシンにある場合）。ターミナルの Neovim はマウスを使いません。ドラッグでの選択とコピーは、ターミナルの操作のままです。
+Neovim の設定は `nvim/init.vim` と、Neovide だけが読む `nvim/neovide.vim` です。インストーラは `init.vim` を `~/.config/nvim/init.vim`（Windows は `%LOCALAPPDATA%\nvim`）にリンクします。プラグインは `portable` 以外で vim-plug により入ります。ファイルツリーと git の変更の表示もその 1 つです（下の節）。プラグインが入っていれば、保存時に lint します（その linter がマシンにある場合）。ターミナルの Neovim はマウスを使いません。ドラッグでの選択とコピーは、ターミナルの操作のままです。
 
 インストーラは Neovim の公式バイナリ（Windows は zip、macOS は Intel / Apple Silicon 別の tar.gz、Linux は x86_64 / arm64 の tar.gz）を取ってきます。macOS / Linux ではどのプロファイルでも、Homebrew やパッケージマネージャで入れた Neovim が既にあってもこちらを使います。Windows では Neovim が無いときだけ取ってきます。ダウンロードするもののバージョンとチェックサムは `install-pins.env` で固定しています。
 
@@ -65,10 +65,65 @@ git の状態は文字で表示します（`M` 変更、`S` ステージ済み�
 
 ファイルとディレクトリのアイコンは、環境変数 `LC_HAS_NERD_FONT` が `1` なら表示し、`0` なら消します。未設定なら macOS の `local` だけ表示します。macOS の `local` のシェルは `1` を設定するので、`LC_*` を受け付ける SSH 先でもアイコンが出ます。
 
-## GNU screen
+### git の変更と Neogit
 
-macOS の `local` と Linux の `server` では `.screenrc` を入れます。
+編集中のファイルの、まだステージしていない変更の行の左端に印が付きます（mini.diff）。未追跡のファイルには付きません。`<Space>d` でファイル全体の差分をその場に重ねて表示し、もう一度押すと消えます。ファイルツリーの中では何もしません。mini.diff の既定のキー（`gh` でステージ、`gH` で元に戻す、`[h` `]h` `[H` `]H` で変更の間を移動）も使えます。
 
-## Cursor
+`<Space>g` で Neogit（git の状態の表示、ステージ、コミット）を新しいタブに開きます。
 
-`local` で Cursor の設定とキーバインドを入れる予定ですが、まだ用意していません（[#5](https://github.com/Craftworks/dotfiles/issues/5)）。rules と skills は別のリポジトリで管理しています。
+## tmux
+
+`local` と `server` では、tmux の設定 `~/.tmux.conf` が入ります。どのアカウントでも、どのプロファイルでも同じファイルです。
+
+macOS では Homebrew で入れた tmux（3.7 以降）を使い、インストーラは tmux を入れません。Linux では、インストーラがバージョンを固定した tmux を取ってきます。
+
+プレフィックスは `Ctrl-t` で、どこでも同じです。tmux の既定のキーはそのままで、次のキーを足します。
+
+| キー | 動作 |
+|------|------|
+| `Ctrl-t t` | `Ctrl-t` そのものを送る（中の tmux や、`Ctrl-t` を使うプログラムへ） |
+| `Ctrl-t Ctrl-t` | 直前のペインへ移る |
+| `Ctrl-t h` / `j` / `k` / `l` | 左 / 下 / 上 / 右のペインへ移る（既定の `l` を置き換えます） |
+| `Ctrl-t \|` / `Ctrl-t -` | 左右 / 上下に分割する |
+| `Ctrl-t c` | 新しいウィンドウを開く |
+| `Ctrl-t r` | `~/.tmux.conf` を読み直す |
+| `Ctrl-t S` | 今のウィンドウを分けて、左上で `nvim`、左下（高さの 25%）と右（幅の 30%）でシェルを開く。右では使うツールを自分で起動する |
+| `Ctrl-t G` | 今のペインのディレクトリで、lazygit を枠なしの全画面のポップアップで開く。`lazygit` セッティングが無ければ、エラーを出して閉じる |
+
+分割と新しいウィンドウは、今のペインのディレクトリで開きます。
+
+### マウスとコピー
+
+マウスは tmux が受け取ります。クリックでペインを選び、境界のドラッグで大きさを変えます。右クリックは tmux のペインのメニューです。
+
+- **ダブルクリック**: パスなら、そのウィンドウの（無ければそのセッションの）Neovim で開きます。`パス:行` ならその行へ移ります。パスでないものは何もしません。
+- **ドラッグ**: ペインの中だけを選び、離すと tmux のバッファと、OSC 52 で手元の Mac のクリップボードにコピーします（SSH 先でも同じ）。貼り付けは Cmd+V か `Ctrl-t ]` です。ペインのプログラムは、クリップボードも tmux のバッファも読めません。
+- **コピーモード**: vi のキーで、`v` で選び始め、`y` でコピーして抜け、`Ctrl-v` で矩形の選択を切り替えます。
+- **ホイール**: マウスを使わない全画面のプログラム（Neovim、`less` など）には上下の矢印キーとして送ります。それ以外は tmux の既定のままです（シェルでは履歴をさかのぼります）。
+
+### ベルの通知
+
+ペインのプログラムがベルを鳴らすと、セッション名、ウィンドウ、ペインのタイトルを書いた通知が、iTerm2 から通知センターに出ます。
+
+### ステータス行と枠
+
+配色は nord（24 ビット色）です。ステータス行は下にあり、左にセッション名、続いてウィンドウの一覧（`番号:名前`、今のウィンドウは水色）、右に `ユーザー@ホスト` と日付、曜日、時刻（`19(Sat) 20:30:28`、毎秒更新）を出します。ベルが鳴ったウィンドウはオレンジになり、名前の後ろに ` !` が付きます。
+
+ペインの上の枠には、プログラムが付けたタイトル（無ければコマンド名）を出します。今のペインは枠の色で分かります。
+
+### `tmux-project`（macOS の `local`）
+
+`tmux-project` は、プロジェクトのセッションを作るか、あればそれに接続し、`tmux -CC` で iTerm2 のタブとして出します。iTerm2 のプロファイルのコマンド `ssh -t <account>@localhost tmux-project`（`<account>` は `tmux-project` を実行するアカウント）から起動します。
+
+- 引数が無ければメニューを出します。先に既存のセッション、続いて `~/<repos>/` の bare リポジトリのうちセッションの無いもの（名前から `.git` を除いたもの）です。`tmux-project <project>` はメニューを飛ばします。
+- 新しいセッションは、最初のウィンドウ `repo` が `~/<repos>/<project>.git` のシェルです。続いて `~/.tmux-project-local` に書いたウィンドウを、書いた順に作ります。それぞれのウィンドウは、書いたアカウントの素の tmux のセッション `<project>` に ssh で入ります。そのアカウントでは `~/<projects>/<project>` で始まり、そのディレクトリが無ければホームで始まって、そのことをステータス行に出します。
+- ディレクトリとウィンドウは `~/.tmux-project-local` に書きます（作り方は [README.md](README.md)）。
+
+`server` には `tmux-project` はありません。ssh の後に `tmux new -A -s <name>` を入力します。`Ctrl-t S` と `Ctrl-t G` は同じように使えます。
+
+### 制限
+
+- iTerm2 では、Claude Code の click-to-view が動きません。
+- ペインに画像は出せません。
+- `tmux -CC` で接続したウィンドウでは、マウスは iTerm2 が扱います。
+- Neovim がプロンプト（Press ENTER など）を出している間は、ダブルクリックしたファイルはプロンプトを閉じてから開きます。

@@ -34,13 +34,18 @@ if g:dotfiles_profile !=# 'portable'
     " Shows IME composing text in Neovide. Keep it outside exists('g:neovide'):
     " the installer's headless PlugInstall must see it. Inert elsewhere.
     Plug 'sevenc-nanashi/neov-ime.nvim'
-    " File explorer, Lua: Vim must not load it. Pinned by commit; the comment
-    " names the release. The installers apply a changed pin with PlugInstall!.
+    " Lua plugins: Vim must not load them. Pinned by commit; the comment names
+    " the release. The installers apply a changed pin with PlugInstall!.
     if has('nvim')
-      " nvim-tree-v1.20.0
+      " File explorer. nvim-tree-v1.20.0
       Plug 'nvim-tree/nvim-tree.lua', { 'commit': 'd0b8d652d3a776a29b09f9c14f87717e455c52f6' }
       " v0.100
       Plug 'nvim-tree/nvim-web-devicons', { 'commit': '5b9067899ee6a2538891573500e8fd6ff008440f' }
+      " Marks on unstaged changes, diff in place. v0.19.0
+      Plug 'nvim-mini/mini.diff', { 'commit': '92385df93f81a0934e50c03615865041bc074b28' }
+      " Git status in a tab. A master commit after v3.0.0: that release, the
+      " latest, still needs plenary.nvim; master does not.
+      Plug 'NeogitOrg/neogit', { 'commit': 'd2e984a303db33cf8575201b6a96e29bf757bbcf' }
     endif
     call plug#end()
 
@@ -79,6 +84,12 @@ set backspace=indent,eol,start
 set listchars=tab:>-
 " Leave the mouse to the terminal so drag-select and Cmd+C work.
 set mouse=
+
+" Inside tmux, record this Neovim's server in a pane option, so that a
+" double-click on a path in another pane opens it here (~/.tmux.conf).
+if has('nvim') && g:dotfiles_profile !=# 'portable' && !empty($TMUX_PANE) && executable('tmux')
+  call jobstart(['tmux', 'set-option', '-p', '-t', $TMUX_PANE, '@nvim_server', v:servername])
+endif
 
 
 set laststatus=2
@@ -159,9 +170,11 @@ augroup vimrc-auto-mkdir  " {{{
 augroup END  " }}}
 
 
-" The file explorer's settings are in tree.lua, next to the real init.vim.
+" The file explorer's settings are in tree.lua, mini.diff's and Neogit's in
+" git.lua, both next to the real init.vim.
 if s:plugins_ready && has('nvim')
   execute 'source' fnameescape(fnamemodify(resolve(expand('<sfile>:p')), ':h') . '/tree.lua')
+  execute 'source' fnameescape(fnamemodify(resolve(expand('<sfile>:p')), ':h') . '/git.lua')
 endif
 
 if s:plugins_ready

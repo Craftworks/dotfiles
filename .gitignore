@@ -13,6 +13,7 @@
 .netrwhist
 
 # ローカル上書き（正本はリポ、実体は各自のマシン）
+*-local
 powershell/profile.local.ps1
 
 # インストーラがリポ直下に展開する場合の Neovim（任意）
