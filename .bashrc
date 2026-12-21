@@ -40,7 +40,12 @@ if [ -f ~/.git-prompt.sh ]; then
     source ~/.git-prompt.sh
 fi
 
-PS1='\[\033[0m\]\u@\h\[\033[00m\]:\[\033[32m\]\W\[\033[00m\]\[\033[36m\]$(__git_ps1)\[\033[00m\]\$ '
+# __git_ps1 comes from ~/.git-prompt.sh, which only the local profile links.
+if declare -F __git_ps1 >/dev/null; then
+    PS1='\[\033[0m\]\u@\h\[\033[00m\]:\[\033[32m\]\W\[\033[00m\]\[\033[36m\]$(__git_ps1)\[\033[00m\]\$ '
+else
+    PS1='\[\033[0m\]\u@\h\[\033[00m\]:\[\033[32m\]\W\[\033[00m\]\$ '
+fi
 
 if [ "$TERM" = "xterm-256color" ] && [[ $- == *i* ]]; then
     echo -ne "\033]0;$(whoami)@$(hostname)\007"

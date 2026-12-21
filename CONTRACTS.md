@@ -19,7 +19,7 @@
 - フォントの取得は、偽の `curl`（テストが作る小さな `Meslo.tar.xz` を返す）、偽の `sha256sum`、本物の `tar` で確かめる。実物のダウンロード（ピンとアーカイブ内のファイル名）は手で確かめる。Neovide の `guifont` は自動テストせず、目で確かめる。
 - ファイルツリーの挙動（`nvim/tree.lua`）も、ピンした Neovim とプラグインが要るので手で確かめる。
 - mini.diff と Neogit のキー（`nvim/git.lua`。`<Space>d`、`<Space>g`、mini.diff の既定のキー）も同じ理由で、ピンを変えるたびに手で確かめる。
-- シェルの起動ファイルが決める環境変数は、一時の `HOME` を相手に読み込ませて確かめる（`tests/shell.bats`）。
+- シェルの起動ファイルが決める環境変数と bash のプロンプトは、一時の `HOME` を相手に読み込ませて確かめる（`tests/shell.bats`）。
 - `download-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
 - Linux の tmux の取得は、フォントと同じく、偽の `curl`（テストが作る、`tmux` 1 ファイルだけのアーカイブを返す）、偽の `sha256sum`、本物の `tar`、OS とアーキテクチャを返す偽の `uname` で確かめる。macOS の確認は偽の `tmux -V` で確かめる。
 - 実物の tmux-builds のダウンロードは、ピンを変えるたびに手で確かめる: すべてのアーキテクチャで、アーカイブの sha256 がピンと一致し、中身が `tmux` 1 ファイルであること。
@@ -129,6 +129,11 @@ iTerm2 は 1 つのアカウントの tmux に `-CC` で接続し、ほかのア
 - **`.zprofile`**: `brew shellenv` を実行してから `.zshenv` を読み直す。
 - どの種類のシェルでも、PATH の先頭は `~/.local/bin`、次が brew。macOS の `path_helper` が並べ替えた後もこの順になる。
 - **`.zshrc`**: 環境変数のうち PATH は設定しない。`~/.lscolors` があれば読んで `LS_COLORS` を決める（無ければ未設定）。最後に `~/.zshrc-local` があれば読む。
+
+### bash
+
+- **`.bashrc` のプロンプト**: `__git_ps1` が定義されているときだけ、`PS1` にブランチの表示（`$(__git_ps1)`）を入れる。定義するのは `~/.git-prompt.sh` で、リンクするのは `local` だけ。`portable` / `server` ではブランチ無しのプロンプトになり、エラーは出ない。
+- **`.bashrc-snowleopard`**: 自分の `PS1` に `$(__git_ps1)` を持つが、ガードしない。`.bashrc` が `.bashrc-darwin` 経由で読んだ後に `PS1` を代入し直すので、この `PS1` は使われない。
 
 ### PowerShell
 

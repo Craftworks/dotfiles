@@ -50,3 +50,34 @@ nerd_font_after() {
   [ "$(nerd_font_after zsh)" = unset ]
   [ "$(nerd_font_after bash)" = unset ]
 }
+
+# prompt_of_bash [with-git-prompt] — runs an interactive bash on the linked
+# bash settings, in a git repository, and prints what it shows as the prompt
+# plus any errors (both go to stderr). `portable` and `server` do not link
+# .git-prompt.sh; `local` does.
+prompt_of_bash() {
+  local f
+  for f in "$REPO"/.bashrc "$REPO"/.bashrc-* "$REPO"/.bash_aliases "$REPO"/.bash_aliases-*; do
+    ln -s "$f" "$TEST_HOME/$(basename "$f")"
+  done
+  [ "${1-}" != with-git-prompt ] || ln -s "$REPO/.git-prompt.sh" "$TEST_HOME/.git-prompt.sh"
+  git init -q -b trunk "$BATS_TEST_TMPDIR/work"
+  cd "$BATS_TEST_TMPDIR/work"
+  env -i HOME="$TEST_HOME" PATH="$(dirname "$(command -v git)"):/usr/bin:/bin" \
+    "$(command -v bash)" --rcfile "$TEST_HOME/.bashrc" -i <<<'exit' 2>&1
+}
+
+@test "bash without the git prompt helper shows no error in the prompt" {
+  run prompt_of_bash
+  [ "$status" -eq 0 ]
+  case "$output" in *"command not found"*) false ;; esac
+  case "$output" in *"(trunk)"*) false ;; esac
+  # the prompt itself is still shown, with the directory name
+  case "$output" in *"work"*) ;; *) false ;; esac
+}
+
+@test "bash with the git prompt helper shows the branch in the prompt" {
+  run prompt_of_bash with-git-prompt
+  [ "$status" -eq 0 ]
+  case "$output" in *"(trunk)"*) ;; *) false ;; esac
+}
