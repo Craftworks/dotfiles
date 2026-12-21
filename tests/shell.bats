@@ -71,9 +71,13 @@ prompt_of_bash() {
   run prompt_of_bash
   [ "$status" -eq 0 ]
   case "$output" in *"command not found"*) false ;; esac
+  case "$output" in *"(trunk)"*) false ;; esac
+  # the prompt itself is still shown, with the directory name
+  case "$output" in *"work"*) ;; *) false ;; esac
 }
 
 @test "bash with the git prompt helper shows the branch in the prompt" {
   run prompt_of_bash with-git-prompt
+  [ "$status" -eq 0 ]
   case "$output" in *"(trunk)"*) ;; *) false ;; esac
 }
