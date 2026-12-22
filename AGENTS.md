@@ -1,17 +1,5 @@
 # AGENTS.md
 
-## rules
-
-変更の種類に応じて、[Craftworks/dotfiles-ai](https://github.com/Craftworks/dotfiles-ai) の `.claude/rules/` から該当する rule を読んでから作業する。
-
-| 変更 | 読む rule |
-|------|-----------|
-| インストーラ（ダウンロード、リンク、再実行、失敗時の扱い） | `robustness.md` |
-| ピン留め値、プロファイルファイルなどの正本 | `ssot-contracts.md` |
-| ディレクトリ構成、スクリプトの分け方 | `architecture.md` |
-| README / SPEC / CONTRACTS / この文書 | `change-discipline.md` |
-| 非目標（`.out-of-scope/`）に触れる変更 | `product-spine.md` |
-
 ## 作業の進め方
 
 - 作業前に [CONTRACTS.md](CONTRACTS.md) を読む。実装の契約はそこにある。
