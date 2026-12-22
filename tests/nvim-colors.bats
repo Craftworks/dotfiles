@@ -22,6 +22,7 @@ highlight StubScheme guifg=#8fbcbb ctermfg=14
 highlight! link StubLink StubScheme
 highlight StubNamed guifg=Red ctermfg=9
 highlight StubTermOnly ctermfg=1 ctermbg=4
+highlight StubOnBg guifg=#2e3440 guibg=#88c0d0
 if get(g:, 'nord_uniform_diff_background', 0)
   highlight DiffAdd guifg=#a3be8c guibg=#3b4252
 else
@@ -39,6 +40,8 @@ vim.cmd('highlight clear')
 vim.g.colors_name = 'nord'
 vim.g.stub_loads = (vim.g.stub_loads or 0) + 1
 vim.cmd('highlight StubScheme guifg=#5e81ac')
+vim.cmd('highlight Normal guifg=#d8dee9 guibg=#2e3440')
+vim.cmd('highlight StubOnBg guifg=#2e3440 guibg=#88c0d0')
 vim.cmd('highlight NvimTreeGitDirty guifg=#ebcb8b')
 if vim.g.stub_diff_mode == 'fg' then
   vim.cmd('highlight DiffAdd guifg=#a3be8c guibg=NONE')
@@ -84,9 +87,8 @@ call add(out, 'StubScheme ' . Hl('StubScheme', 'fg', 'cterm'))
 call add(out, 'StubLink ' . (synIDtrans(hlID('StubLink')) == hlID('StubScheme')))
 call add(out, 'WhitespaceEOL ' . Hl('WhitespaceEOL', 'bg', 'cterm'))
 VIM
-  # #2e3440 is 235, not its nearest index 237.
   [ "$output" = "termguicolors 0
-Normal 254 235
+Normal 254 233
 TabLineSel 110 240
 StubScheme 109
 StubLink 1
@@ -120,6 +122,34 @@ VIM
 New 144
 Deleted 131
 Ignored 60" ]
+}
+
+@test "nord's background is darker with and without 24-bit colour; text in it is not" {
+  run_nvim <<'VIM'
+call add(out, Hl('Normal', 'bg#', 'gui') . ' ' . Hl('StubOnBg', 'fg#', 'gui'))
+set termguicolors
+call add(out, Hl('Normal', 'bg#', 'gui') . ' ' . Hl('StubOnBg', 'fg#', 'gui'))
+VIM
+  [ "$output" = "#13161b #2e3440
+#13161b #2e3440" ]
+}
+
+@test "the file tree is black and its status line shows nothing" {
+  run_nvim <<'VIM'
+for name in ['Normal', 'NormalNC', 'SignColumn']
+  call add(out, name . ' ' . Hl('NvimTree' . name, 'bg', 'cterm'))
+endfor
+call add(out, 'StatusLine ' . Hl('NvimTreeStatusLine', 'fg', 'cterm') . ' ' . Hl('NvimTreeStatusLine', 'bg', 'cterm'))
+set termguicolors
+call add(out, 'Normal ' . Hl('NvimTreeNormal', 'bg#', 'gui'))
+call add(out, 'StatusLineNC ' . Hl('NvimTreeStatusLineNC', 'fg#', 'gui') . ' ' . Hl('NvimTreeStatusLineNC', 'bg#', 'gui'))
+VIM
+  [ "$output" = "Normal 16
+NormalNC 16
+SignColumn 16
+StatusLine 16 16
+Normal #000000
+StatusLineNC #000000 #000000" ]
 }
 
 @test "a highlight that a plugin defines during startup is converted too" {
