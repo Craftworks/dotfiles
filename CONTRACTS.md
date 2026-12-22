@@ -61,7 +61,9 @@
 
 - **macOS / Linux**: 全プロファイルで公式 tarball を `~/.local/nvim/<version>/` に展開し、`~/.local/bin/nvim` から symlink する。PATH 上の既存 nvim は使わない（[ADR-0001](docs/adr/0001-pinned-neovim-binary.md)）。
 - **macOS**: CPU の本来のアーキテクチャで tar.gz を選ぶ。`sysctl.proc_translated=1` なら arm64。
-- **`~/.local/bin/vi`**: `~/.local/bin/nvim` と同じ実体への symlink。無ければ作り、正しければ何もしない。壊れた symlink、別の実体への symlink、通常ファイルは、何があるか（symlink なら指し先）を表示して置き換えるか確認する。断られたとき、または stdin が端末でないときは、置き換えずに非ゼロで止める。
+- **ピンを変えたとき**: `~/.local/bin` の `nvim`、`vi`、`tmux`（Linux）、`lazygit` が、インストーラが別の版に張った symlink なら、尋ねずにピンの版へ張り替え、前と後の指し先を表示する。インストーラが張ったものかは、指し先の文字列が `~/.local/<道具>/<版>/` の下の、その道具の実行ファイルかどうかで決める（前の版のディレクトリが消えていてもよい。ディレクトリへのリンクは含めない）。張り替えるのは新しい版の確認と展開の後で、張り替え自体を含め、どこで失敗しても前のリンクが残る。前の版のディレクトリは消さない。
+- **`~/.local/bin/nvim`**: 上に当たらない別のものがあれば、置き換えずに止まる。
+- **`~/.local/bin/vi`**: `~/.local/bin/nvim` と同じ実体への symlink。無ければ作り、正しければ何もせず、別の版へのリンクは張り替える（上の「ピンを変えたとき」）。それ以外の壊れた symlink、別の実体への symlink、通常ファイルは、何があるか（symlink なら指し先）を表示して置き換えるか確認する。断られたとき、または stdin が端末でないときは、置き換えずに非ゼロで止める。
 - **git のエディタ**: `.gitconfig` に `core.editor` を書かない。git 既定の `vi` がこの Neovim になる。
 - **Windows**: win64 zip をユーザー書き込み可能な場所に展開し、`bin` を PATH に追加する。権限で symlink が作れないときは、`init.vim` を `source` するスタブを書いて、その旨を出力する。
 
@@ -88,7 +90,7 @@
 `tmux` セッティングは `local` と `server` にあり、`~/.tmux.conf` をリンクする。`local` では `~/.local/bin/tmux-project` もリンクし、`server` には入れない。本体の確認と取得は、リンクと vim-plug とフォントの後に行う。
 
 - **macOS**: 何もダウンロードせず、`brew` も実行しない。呼び出し元の `PATH` にある `tmux` の `tmux -V` が最低版以降かを確かめる。無いか、版を出さないか、古ければ、ほかの選ばれたセッティング（`~/.tmux.conf` のリンクを含む）を済ませてから、`brew install tmux`（無い、版を出さない）か `brew upgrade tmux`（古い）を表示して非ゼロで終了する。入れてから再実行すれば通る。
-- **Linux**: tmux-builds の静的バイナリを `~/.local/tmux/<version>/` に展開し、`~/.local/bin/tmux` から symlink する。Neovim と同じく、ディレクトリはダウンロード、sha256、展開、`tmux -V` の実行がすべて通ってから現れ、展開済みの版は再利用する。sha256 が合わなければ何も置かずに止まる。`~/.local/bin/tmux` に別のものがあれば、置き換えずに止まる。
+- **Linux**: tmux-builds の静的バイナリを `~/.local/tmux/<version>/` に展開し、`~/.local/bin/tmux` から symlink する。Neovim と同じく、ディレクトリはダウンロード、sha256、展開、`tmux -V` の実行がすべて通ってから現れ、展開済みの版は再利用する。sha256 が合わなければ何も置かずに止まる。`~/.local/bin/tmux` が別の版へのリンクなら張り替え（Neovim の「ピンを変えたとき」）、ほかのものがあれば、置き換えずに止まる。
 - 最低版は `install.sh` の 1 か所で決める。
 
 ### `~/.tmux.conf`
@@ -117,7 +119,7 @@ iTerm2 は 1 つのアカウントの tmux に `-CC` で接続し、ほかのア
 
 `lazygit` セッティングは `local` と `server` にあり、macOS でも Linux でも本体を取得する。取得は、リンクと vim-plug とフォントと Linux の tmux の後に行う。
 
-- **本体**: 公式のリリースアーカイブから `lazygit` だけを `~/.local/lazygit/<version>/` に取り出し、`~/.local/bin/lazygit` から symlink する。アーキテクチャは Neovim と同じく選ぶ（macOS は `sysctl.proc_translated=1` なら arm64）。ディレクトリが現れる条件（`lazygit --version` の実行まで）、展開済みの版の再利用、sha256 の不一致と `~/.local/bin/lazygit` に別のものがあるときの停止は、Linux の tmux と同じ。
+- **本体**: 公式のリリースアーカイブから `lazygit` だけを `~/.local/lazygit/<version>/` に取り出し、`~/.local/bin/lazygit` から symlink する。アーキテクチャは Neovim と同じく選ぶ（macOS は `sysctl.proc_translated=1` なら arm64）。ディレクトリが現れる条件（`lazygit --version` の実行まで）、展開済みの版の再利用、sha256 の不一致での停止、`~/.local/bin/lazygit` に別の版へのリンクやほかのものがあるときの扱いは、Linux の tmux と同じ。
 - **設定**: `lazygit/config.yml` を、lazygit が読む場所にファイルとしてリンクする。`XDG_CONFIG_HOME` があれば `$XDG_CONFIG_HOME/lazygit/`、無ければ macOS は `~/Library/Application Support/lazygit/`、Linux は `~/.config/lazygit/`。lazygit は同じディレクトリに `state.yml` を書くので、ディレクトリはリンクしない。
 - 設定に書くのは `update.days: 0`（更新を確かめない。版はピンで決める）と `os.editPreset: nvim`（編集のキーが `vim` を起動しないように）だけ。
 - 呼び出し元の `PATH` の git が 2.32 より古い（無い、版を出さないを含む）ときも lazygit は入れ、起動しないことを警告して 0 で終了する。最低版 2.32 は `install.sh` の 1 か所で決める。
