@@ -45,6 +45,8 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 
 Neovim の設定は `nvim/init.vim` と、Neovide だけが読む `nvim/neovide.vim` です。インストーラは `init.vim` を `~/.config/nvim/init.vim`（Windows は `%LOCALAPPDATA%\nvim`）にリンクします。プラグインは `portable` 以外で vim-plug により入ります。ファイルツリーと git の変更の表示もその 1 つです（下の節）。プラグインが入っていれば、保存時に lint します（その linter がマシンにある場合）。ターミナルの Neovim はマウスを使いません。ドラッグでの選択とコピーは、ターミナルの操作のままです。
 
+プラグインが入っていれば、配色は nord です。端末が 24 ビット色に対応していると分かる場合と Neovide では 24 ビット色、それ以外（素の Vim を含む）では近い 256 色になります。
+
 インストーラは Neovim の公式バイナリ（Windows は zip、macOS は Intel / Apple Silicon 別の tar.gz、Linux は x86_64 / arm64 の tar.gz）を取ってきます。macOS / Linux ではどのプロファイルでも、Homebrew やパッケージマネージャで入れた Neovim が既にあってもこちらを使います。Windows では Neovim が無いときだけ取ってきます。ダウンロードするもののバージョンとチェックサムは `install-pins.env` で固定しています。
 
 macOS の `local` では、アイコン入りのフォント MesloLGS Nerd Font Mono（Regular / Bold / Italic / BoldItalic）も `~/Library/Fonts` に入ります。Terminal.app でアイコンが出ないときに手で実行するコマンドは、インストーラが表示します。

@@ -17,6 +17,8 @@
 - ネットワーク、開発者の `HOME`、XDG ディレクトリ、`PATH` を持ち込まない。
 - vim-plug の取得、PlugInstall、`nvim/check-plugins.vim` はダウンロードと本物の Neovim が要るので手で確かめる。`bats` は偽の `plug.vim` と `nvim` で通す。
 - フォントの取得は、偽の `curl`（テストが作る小さな `Meslo.tar.xz` を返す）、偽の `sha256sum`、本物の `tar` で確かめる。実物のダウンロード（ピンとアーカイブ内のファイル名）は手で確かめる。Neovide の `guifont` は自動テストせず、目で確かめる。
+- 配色（`nvim/colors.vim`）は、開発者の `PATH` の本物の Neovim（無ければ skip）で、2 つのスキームの代わりの小さなスタブを読み込ませ、できたハイライトで確かめる（`tests/nvim-colors.bats`）。
+- 本物のスキームと端末が要るものは、配色かピンを変えるたびに手で確かめる: 24 ビット色と 256 色でのタブ行、diff、`<Space>d`、ファイルツリー、Neogit。Neovide と素の Vim。SSH 先の tmux でどちらのスキームになるか。
 - ファイルツリーの挙動（`nvim/tree.lua`）も、ピンした Neovim とプラグインが要るので手で確かめる。
 - mini.diff と Neogit のキー（`nvim/git.lua`。`<Space>d`、`<Space>g`、mini.diff の既定のキー）も同じ理由で、ピンを変えるたびに手で確かめる。
 - シェルの起動ファイルが決める環境変数と bash のプロンプトは、一時の `HOME` を相手に読み込ませて確かめる（`tests/shell.bats`）。
@@ -160,6 +162,17 @@ iTerm2 は 1 つのアカウントの tmux に `-CC` で接続し、ほかのア
 - 任意の連携（diff viewer、log pager、picker）のプラグインは入れない。
 - mini.diff は git 2.38 以降が要る。インストーラは git の版を確かめない。
 
+### 配色（`nvim/colors.vim`）
+
+- 24 ビット色は `gbprod/nord.nvim`（diff は `fg`）、それ以外（Vim を含む）は `nordtheme/vim`。どちらも名前が `nord` なので、`nordtheme/vim` は runtimepath に入れず（`'on': []`）、パスで読む。
+- Neovide と、読み込む時点で `termguicolors` が on の Neovim は `nord.nvim` で始める。ほかは `nordtheme/vim` で始め、起動後に `termguicolors` が on になったら `nord.nvim` に切り替える。
+- `termguicolors` は設定しない。設定済みのオプションは、Neovim の自動判定が触らない。
+- `background` は `dark` に固定する。端末の明るい背景を受けて `nord` が読み直されると、256 色のはずが `nord.nvim` になる。
+- 256 色では、リンクでないハイライトのすべてに、GUI の色に RGB の二乗距離で最も近い番号（16〜255）を付ける。例外は背景の `#2e3440` で、235 にする（最も近い 237 は nord より目に見えて明るい）。GUI の色が無いのに 0〜15 の色があるものは、色を外す。
+- 256 色の diff も、暗い背景に色付きの文字にする。
+- 現在のタブ（`TabLineSel`）は上書きしない。どちらのスキームも背景色で区別できる。
+- 行末の空白（`WhitespaceEOL`）は、スキームを読むたびに nord の赤で定義し直す。プラグインが無いときは端末の赤。
+
 ### `LC_HAS_NERD_FONT`
 
 ファイルツリーのアイコンを切り替える（[ADR-0004](docs/adr/0004-nerd-font-variable-lc-prefix.md)）。
@@ -194,12 +207,12 @@ iTerm2 は 1 つのアカウントの tmux に `-CC` で接続し、ほかのア
 ### `nvim/init.vim`
 
 - `portable` ではプラグインを読まない。`vim -N -u` でも読める（Vim 8.0.1630 以降）。別の vimrc は作らない。
-- Lua のプラグイン（ファイルツリー、mini.diff、Neogit）は、`Plug` の列挙も設定も `has('nvim')` の中に置く。Vim に Lua を実行させない。設定は `nvim/tree.lua` と `nvim/git.lua` に置き、`neovide.vim` と同じくリンクせず、`init.vim` の実体と同じディレクトリから読む。
+- Lua のプラグイン（nord.nvim、ファイルツリー、mini.diff、Neogit）は、`Plug` の列挙も設定も `has('nvim')` の中に置く。Vim に Lua を実行させない。設定は `nvim/tree.lua` と `nvim/git.lua` に置き、`neovide.vim` と同じくリンクせず、`init.vim` の実体と同じディレクトリから読む。
 - Neovide 専用の設定は `nvim/neovide.vim` に置き、`g:neovide` があるときだけ読む。`neovide.vim` はリンクせず、`init.vim` の実体と同じディレクトリから読む。
 - Neovide 専用のプラグインも、`g:neovide` で絞らずに列挙する。インストーラの headless な PlugInstall には `g:neovide` が無い。
 - tmux の中の Neovim は（`portable` 以外）、自分のペインのオプション `@nvim_server` に `v:servername` を非同期で書く。`~/.tmux.conf` のダブルクリックはこれで Neovim を探す。
 - 外部コマンドを呼ぶ `!` マップは `g:dotfiles_profile` や `has('unix')` でガードする。
 - コマンドを実行するマップに素の矢印キーを使わない。`mouse=` では、ターミナルがスクロールを矢印キーとして送ることがある。
-- タブ行の現在のタブ（`TabLineSel`）は、256 色の端末でも GUI の色でも、背景色で他のタブと区別できるようにする。`molokai` はタブ行に GUI の色しか定義しないので、`colorscheme molokai` の直後に上書きする。`molokai` を読まない場合（`portable`、プラグインの無い Vim）は、エディタの既定のままにする。
+- 配色（nord）は `nvim/colors.vim` に置き、プラグインが揃っているときだけ読む。`tree.lua` と同じくリンクしない。ほかのプラグインが無くても読める（テストがこれだけを読み込む）。
 - lint は ALE に任せ、保存時だけ走らせる。`perl -c` はファイル内のコードを実行するので、開いただけでは走らせない。
 - CloudFormation テンプレートはファイル名でなく中身で判定する。YAML の最上位に `AWSTemplateFormatVersion` / `Resources` / `Transform` のいずれかがあるもの（JSON は対象外）。`cfn-lint` が無いマシンでは判定しない。

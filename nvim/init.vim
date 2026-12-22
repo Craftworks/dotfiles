@@ -25,7 +25,10 @@ if g:dotfiles_profile !=# 'portable'
     echomsg 'dotfiles: vim-plug not found (autoload/plug.vim); plugins disabled. Re-run install.sh (local/server), or install vim-plug and :PlugInstall.'
   else
     call plug#begin()
-    Plug 'tomasr/molokai'
+    " nord in 256 colours, Vim included. colors.vim sources it by path: it has
+    " the same scheme name as nord.nvim, so it stays off 'runtimepath'. A main
+    " commit: the latest release, v0.19.0, is older.
+    Plug 'nordtheme/vim', { 'as': 'nord-vim', 'commit': 'f13f5dfbb784deddbc1d8195f34dfd9ec73e2295', 'on': [] }
     Plug 'Shougo/neosnippet.vim'
     Plug 'Shougo/neosnippet-snippets'
     Plug 'hotchpotch/perldoc-vim'
@@ -37,6 +40,9 @@ if g:dotfiles_profile !=# 'portable'
     " Lua plugins: Vim must not load them. Pinned by commit; the comment names
     " the release. The installers apply a changed pin with PlugInstall!.
     if has('nvim')
+      " nord in 24-bit colour. A main commit: v1.1.0, the latest release, lacks
+      " later Neogit, diff and treesitter fixes.
+      Plug 'gbprod/nord.nvim', { 'commit': '87394d4fc35c901bbe38326a78d31ab1ead826b6' }
       " File explorer. nvim-tree-v1.20.0
       Plug 'nvim-tree/nvim-tree.lua', { 'commit': 'd0b8d652d3a776a29b09f9c14f87717e455c52f6' }
       " v0.100
@@ -143,20 +149,13 @@ if g:dotfiles_profile !=# 'portable' && has('unix')
   autocmd FileType perl nnoremap <buffer> <S-Right> :<C-u>!perl -I./lib -I./t/lib -I./extlib/lib/perl5 %<Return>
 endif
 
-augroup set-tab-highlight
-  autocmd!
-  autocmd ColorScheme * highlight SpecialKey guibg=NONE guifg=Red
-augroup END
-
-" colorscheme resets highlights, so it runs before WhitespaceEOL is defined.
+" colorscheme resets highlights, so it runs before WhitespaceEOL is matched.
+" colors.vim, next to the real init.vim, also colours WhitespaceEOL.
 if s:plugins_ready
-  colorscheme molokai
-  " molokai colours the tab line for GUI colours only, so that with 256 colours
-  " the current tab looks like the others. Give it a background of its own.
-  highlight TabLineSel ctermfg=233 ctermbg=81 cterm=bold guifg=#1b1d1e guibg=#66d9ef gui=bold
+  execute 'source' fnameescape(fnamemodify(resolve(expand('<sfile>:p')), ':h') . '/colors.vim')
+else
+  highlight WhitespaceEOL ctermbg=red guibg=red
 endif
-
-highlight WhitespaceEOL ctermbg=red guibg=red
 match WhitespaceEOL /\s\+$/
 
 augroup vimrc-auto-mkdir  " {{{
