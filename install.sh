@@ -562,11 +562,12 @@ dotfiles_nvim_install_tarball() (
 
 # dotfiles_link_is_own <link> <install dir> <path in it> — succeeds when link is
 # a symlink this installer made for some version of the tool: its target is that
-# path in a directory next to the install dir. Only the target's text counts, so
-# a link whose version directory is gone is still ours.
+# path in a directory next to the install dir. The target's text decides, so a
+# link whose version directory is gone is still ours; a link to a directory never
+# is, since we only link programs.
 dotfiles_link_is_own() {
   local versions="${2%/*}" current version
-  [[ -L "$1" ]] || return 1
+  [[ -L "$1" && ! -d "$1" ]] || return 1
   current="$(readlink "$1")"
   version="${current#"$versions/"}"
   version="${version%"/$3"}"
@@ -578,10 +579,10 @@ dotfiles_link_is_own() {
 
 # dotfiles_link_binary <name> <link> <install dir> <path in it> — points link at
 # that path of the unpacked pinned version. Creates a missing link and moves our
-# own link from another version; refuses to replace anything else. <name> only
-# labels the messages.
+# own link from another version, which stays if the move fails; refuses to
+# replace anything else. <name> only labels the messages.
 dotfiles_link_binary() {
-  local name="$1" link="$2" target="$3/$4" old=''
+  local name="$1" link="$2" target="$3/$4" old='' new="$2.dotfiles-new"
   if [[ -L "$link" ]] && [[ "$(readlink "$link")" == "$target" ]]; then
     dotfiles_msg "dotfiles install: $name — link already correct: $link -> $target"
     return 0
@@ -592,8 +593,10 @@ dotfiles_link_binary() {
     dotfiles_msg "dotfiles install: $name — stopped: $link exists and is not a symlink to $target; move it away and re-run"
     return 1
   fi
-  # -f only ever replaces our own link: anything else has stopped above.
-  if ! mkdir -p "$(dirname "$link")" || ! ln -sfn "$target" "$link"; then
+  # Renamed into place, because ln -f removes the old link before making the new
+  # one. The fixed name lets a re-run replace what an interrupted run left.
+  if ! mkdir -p "$(dirname "$link")" || ! ln -sfn "$target" "$new" || ! mv -f "$new" "$link"; then
+    rm -f "$new"
     dotfiles_msg "dotfiles install: $name — stopped: could not link $link -> $target (see the error above); check that $(dirname "$link") is a writable directory and re-run"
     return 1
   fi

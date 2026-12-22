@@ -1244,3 +1244,39 @@ assert_refused() {
   fake_lazygit_release darwin_arm64
   assert_refused lazygit lazygit 'move it away and re-run'
 }
+
+@test "a link that cannot be moved stays on the older version" {
+  local broken
+  echo portable >"$PROFILE"
+  fake_pinned_nvim
+  old_link nvim .local/nvim/v0.0.1/bin/nvim
+
+  # As BSD ln -f does when it fails halfway: the old name is gone, no new link.
+  # Then a rename that fails.
+  for broken in ln mv; do
+    rm -f "$FAKE_BIN/ln"
+    fake_command "$broken" 'for last; do :; done
+[ '"$broken"' = mv ] || rm -f "$last"
+exit 1'
+    run install_named nvim
+
+    [ "$status" -ne 0 ]
+    assert_output_contains "could not link $TEST_HOME/.local/bin/nvim"
+    assert_link nvim "$TEST_HOME/.local/nvim/v0.0.1/bin/nvim"
+    diff <(echo nvim) <(ls "$TEST_HOME/.local/bin")
+  done
+}
+
+@test "a link to a directory is not the installer's, even at a version's path" {
+  echo portable >"$PROFILE"
+  fake_pinned_nvim
+  mkdir -p "$TEST_HOME/.local/bin" "$TEST_HOME/.local/nvim/v0.0.1/bin/nvim"
+  ln -s "$TEST_HOME/.local/nvim/v0.0.1/bin/nvim" "$TEST_HOME/.local/bin/nvim"
+
+  run install_named nvim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'move it away and re-run'
+  assert_link nvim "$TEST_HOME/.local/nvim/v0.0.1/bin/nvim"
+  [ -z "$(ls -A "$TEST_HOME/.local/nvim/v0.0.1/bin/nvim")" ]
+}
