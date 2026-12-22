@@ -38,7 +38,7 @@ fi
 
 export LSCOLORS=gxfxcxdxbxegedabagacad
 
-PATH="/usr/local/bin:$PATH:${HOMEBREW_PREFIX}/opt/mysql-client/bin"
+PATH="/usr/local/bin:$PATH"
 
 PRODUCT_VERSION=$(sw_vers -productVersion)
 if [ "${PRODUCT_VERSION:0:4}" = "10.6" ]; then
