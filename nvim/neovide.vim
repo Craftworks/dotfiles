@@ -46,6 +46,20 @@ if has('mac')
   vnoremap <D-v> "+p
   inoremap <D-v> <C-r>+
   cnoremap <D-v> <C-r>+
+  " ⌘= / ⌘+ / ⌘;: zoom in, ⌘-: zoom out, ⌘0: back to 100%, in every mode.
+  " ⌘; is the + key of a JIS keyboard without Shift.
+  lua << EOF
+  local function map(lhs, scale)
+    vim.keymap.set({ "n", "v", "i", "c", "t" }, lhs, function()
+      vim.g.neovide_scale_factor = scale(vim.g.neovide_scale_factor or 1.0)
+    end)
+  end
+  for _, lhs in ipairs({ "<D-=>", "<D-+>", "<D-;>" }) do
+    map(lhs, function(now) return now * 1.1 end)
+  end
+  map("<D-->", function(now) return now / 1.1 end)
+  map("<D-0>", function() return 1.0 end)
+EOF
 
   " Transparency (on hold): uncomment the block below to enable it;
   " ⌘] and ⌘[ then raise and lower the window opacity while running.
