@@ -622,20 +622,12 @@ dotfiles_plug_install() {
 
 dotfiles_ensure_vim_plugins() {
   local profile="$1"
-  case "$profile" in
-    portable)
-      dotfiles_msg 'dotfiles install: vim-plug — skipped (profile portable)'
-      return 0
-      ;;
-    local | server)
-      dotfiles_ensure_plug_vim || return 1
-      dotfiles_plug_install || return 1
-      ;;
-    *)
-      dotfiles_msg "dotfiles install: vim-plug — stopped: unknown profile $profile"
-      return 1
-      ;;
-  esac
+  if ! dotfiles_profile_has_plugins "$profile"; then
+    dotfiles_msg "dotfiles install: vim-plug — skipped (profile $profile)"
+    return 0
+  fi
+  dotfiles_ensure_plug_vim || return 1
+  dotfiles_plug_install || return 1
 }
 
 # Makes the four files in NERD_FONT_DIR match their pins. Nothing is downloaded
@@ -999,7 +991,7 @@ main() {
   fi
   dotfiles_msg "dotfiles install: step 5/5 vim-plug and Neovim plugins — done ($(( $(date +%s) - start_ts ))s)"
   # Part of the nvim setting: the explorer's icons need it.
-  if [[ "$os" == darwin && "$profile" == local ]] && dotfiles_has_word "$settings" nvim; then
+  if dotfiles_profile_has_font "$profile" "$os" && dotfiles_has_word "$settings" nvim; then
     if ! dotfiles_ensure_font; then
       dotfiles_msg "dotfiles install: stopped at the font step; $PROFILE_FILE, symlinks and plugins are already in place — fix the error above and re-run"
       exit 1

@@ -16,8 +16,11 @@ REMOVING_PREFIX='.dotfiles-removing-'
 
 # What the run will do, filled by the dotfiles_plan_* functions below. REMOVE
 # holds kind<TAB>path in the order of removal; LEFT holds path and reason.
+# UNREADABLE counts the paths in LEFT that may be ours but could not be checked:
+# they make the run fail like a removal that did.
 REMOVE=()
 LEFT=()
+UNREADABLE=0
 
 dotfiles_usage() {
   printf '%s\n' \
@@ -53,6 +56,12 @@ dotfiles_leave_other() {
   fi
 }
 
+# dotfiles_leave_unreadable <path>
+dotfiles_leave_unreadable() {
+  dotfiles_leave "$1" 'cannot be read, so not checked; fix its permissions and re-run'
+  UNREADABLE=$((UNREADABLE + 1))
+}
+
 # dotfiles_plan_home_links <os> <settings> — of every profile, because the saved
 # one may have changed since a link was made.
 dotfiles_plan_home_links() {
@@ -84,8 +93,11 @@ dotfiles_plan_unpacked() {
     done
 
     versions="${dir%/*}"
-    if [[ ! -d "$versions" || ! -r "$versions" || ! -x "$versions" ]]; then
-      dotfiles_leave "$versions" 'not a directory that can be read'
+    if [[ ! -d "$versions" ]]; then
+      dotfiles_leave "$versions" 'not a directory'
+      continue
+    elif [[ ! -r "$versions" || ! -x "$versions" ]]; then
+      dotfiles_leave_unreadable "$versions"
       continue
     fi
     for entry in "$versions"/* "$versions"/.[!.]*; do
@@ -106,7 +118,7 @@ dotfiles_plan_nvim_data() {
   local style font actual reason="profile $2 does not install it"
   [[ -n "$2" ]] || reason="$PROFILE_FILE does not name a profile, so it may belong to the owner of this machine"
 
-  if [[ "$2" != local && "$2" != server ]]; then
+  if ! dotfiles_profile_has_plugins "$2"; then
     dotfiles_leave "$VIM_PLUG_AUTOLOAD" "$reason"
     dotfiles_leave "$VIM_PLUGIN_DIR" "$reason"
   else
@@ -125,16 +137,16 @@ dotfiles_plan_nvim_data() {
   [[ "$1" == darwin ]] || return 0
   for style in $NERD_FONT_STYLES; do
     font="${NERD_FONT_DIR}/$(dotfiles_font_file "$style")"
-    if [[ "$2" != local ]]; then
+    if ! dotfiles_profile_has_font "$2" "$1"; then
       dotfiles_leave "$font" "$reason"
     elif [[ ! -f "$font" || -L "$font" ]]; then
       dotfiles_leave_other "$font" 'a file'
-    elif ! actual="$(dotfiles_sha256 "$font")"; then
-      dotfiles_leave "$font" 'cannot be compared with its pin (see the error above)'
+    elif [[ ! -r "$font" ]] || ! actual="$(dotfiles_sha256 "$font")"; then
+      dotfiles_leave_unreadable "$font"
     elif [[ "$actual" != "$(dotfiles_font_sha256 "$style")" ]]; then
       dotfiles_leave "$font" 'differs from its pin'
     else
-      REMOVE+=("font"$'\t'"$font")
+      REMOVE+=("file"$'\t'"$font")
     fi
   done
 }
@@ -196,7 +208,7 @@ dotfiles_remove() {
 }
 
 main() {
-  local arg os settings profile item path dry_run=0 force=0 bad=0 failed=0
+  local arg os settings profile item path dry_run=0 force=0 bad=0 failed
   local -a names=()
 
   for arg in "$@"; do
@@ -230,6 +242,9 @@ main() {
   dotfiles_plan_home_links "$os" "$settings"
   dotfiles_plan_unpacked "$os" "$settings"
   if dotfiles_has_word "$settings" nvim; then
+    if [[ -f "$PROFILE_FILE" && ! -r "$PROFILE_FILE" ]]; then
+      dotfiles_leave_unreadable "$PROFILE_FILE"
+    fi
     # The reason next to each path left says what is wrong with the file.
     profile="$(dotfiles_read_profile_file 2>/dev/null)" || profile=''
     dotfiles_plan_nvim_data "$os" "$profile"
@@ -246,6 +261,7 @@ main() {
   dotfiles_show_plan
   if [[ "${#REMOVE[@]}" -eq 0 ]]; then
     dotfiles_msg 'dotfiles uninstall: nothing to remove'
+    [[ "$UNREADABLE" -eq 0 || "$dry_run" -eq 1 ]] || exit 1
     exit 0
   fi
   if [[ "$dry_run" -eq 1 ]]; then
@@ -254,6 +270,7 @@ main() {
   fi
   [[ "$force" -eq 1 ]] || dotfiles_confirm || exit 1
 
+  failed="$UNREADABLE"
   for item in "${REMOVE[@]}"; do
     path="${item#*$'\t'}"
     if [[ "${item%%$'\t'*}" == profile && "$failed" -gt 0 ]]; then
@@ -268,7 +285,7 @@ main() {
 
   dotfiles_msg "dotfiles uninstall: the clone is still at $DOTFILES_ROOT"
   if [[ "$failed" -gt 0 ]]; then
-    dotfiles_msg "dotfiles uninstall: stopped — $failed item(s) could not be removed; fix the errors above and re-run"
+    dotfiles_msg "dotfiles uninstall: stopped — $failed item(s) could not be checked or removed; fix what is reported above and re-run"
     exit 1
   fi
   dotfiles_msg 'dotfiles uninstall: complete'

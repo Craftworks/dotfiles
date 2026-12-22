@@ -390,3 +390,36 @@ Library/Application Support/lazygit/state.yml'
   [ "$status" -eq 0 ]
   diff /dev/null <(home_files)
 }
+
+# assert_check_fails <path under HOME> — while it cannot be read, a run fails and
+# keeps the path and the profile file; once it can, a re-run removes everything.
+assert_check_fails() {
+  chmod 000 "$TEST_HOME/$1"
+  run uninstall --force
+  [ "$status" -ne 0 ]
+  assert_output_contains "$TEST_HOME/$1 — cannot be read"
+  [ -e "$TEST_HOME/$1" ]
+  [ -e "$PROFILE" ]
+
+  # Also when there is nothing else to remove.
+  run uninstall --force nvim
+  [ "$status" -ne 0 ]
+
+  chmod 755 "$TEST_HOME/$1"
+  assert_uninstalls_all
+}
+
+@test "a font that cannot be read fails the run and is removed by a later one" {
+  install_all local Darwin
+  assert_check_fails "Library/Fonts/$(font_file Bold)"
+}
+
+@test "a versions directory that cannot be read fails the run and is removed by a later one" {
+  install_all portable Darwin
+  assert_check_fails .local/nvim
+}
+
+@test "a profile file that cannot be read fails the run and is removed by a later one" {
+  install_all server Linux
+  assert_check_fails .dotfiles-profile
+}

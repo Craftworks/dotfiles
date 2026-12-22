@@ -2,8 +2,9 @@
 # shellcheck disable=SC2034 # the constants are for the scripts that source this
 # What install.sh puts where: setting names, home links, install locations, pins
 # and the test for "is this link ours?". Sourced by install.sh and
-# uninstall.sh, so that one can remove what the other places: a new link or
-# download is described here, not in either script.
+# uninstall.sh, so that one can remove what the other places. The steps of
+# a download are in install.sh; a tool it adds needs its line in
+# dotfiles_plan_tools here.
 #
 # The sourcing script first sets DOTFILES_COMMAND to its own name without .sh;
 # it labels the messages. Sourcing reads install-pins.env and exits when that
@@ -106,6 +107,16 @@ dotfiles_profile_settings() {
   esac
 }
 
+# Whether the nvim setting of a profile includes vim-plug and the plugins.
+dotfiles_profile_has_plugins() {
+  [[ "$1" == local || "$1" == server ]]
+}
+
+# dotfiles_profile_has_font <profile> <os> — the same for the Nerd Font.
+dotfiles_profile_has_font() {
+  [[ "$1" == local && "$2" == darwin ]]
+}
+
 # dotfiles_has_word <space-separated list> <word>
 dotfiles_has_word() {
   local word
@@ -148,15 +159,11 @@ dotfiles_read_profile_file() {
     return 1
   fi
   line="$(head -n 1 "$PROFILE_FILE" | tr -d '[:space:]')"
-  case "$line" in
-    portable | local | server)
-      printf '%s\n' "$line"
-      ;;
-    *)
-      dotfiles_msg "dotfiles ${DOTFILES_COMMAND}: error — $PROFILE_FILE must contain one line: portable, local, or server (got: $line)"
-      return 1
-      ;;
-  esac
+  if ! dotfiles_has_word "$ALL_PROFILES" "$line"; then
+    dotfiles_msg "dotfiles ${DOTFILES_COMMAND}: error — $PROFILE_FILE must contain one line: portable, local, or server (got: $line)"
+    return 1
+  fi
+  printf '%s\n' "$line"
 }
 
 # dotfiles_plan_links <profile> <os> <settings>
