@@ -1,7 +1,9 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2034 # the constants are for the scripts that source this
 # What install.sh puts where: setting names, home links, install locations, pins
-# and the test for "is this link ours?". Sourced by install.sh.
+# and the test for "is this link ours?". Sourced by install.sh and
+# uninstall.sh, so that one can remove what the other places: a new link or
+# download is described here, not in either script.
 #
 # The sourcing script first sets DOTFILES_COMMAND to its own name without .sh;
 # it labels the messages. Sourcing reads install-pins.env and exits when that
@@ -67,6 +69,8 @@ LAZYGIT_INSTALL_DIR="${HOME}/.local/lazygit/${PIN_LAZYGIT_VERSION}"
 LAZYGIT_LINK="${NVIM_LINK_DIR}/lazygit"
 
 VIM_PLUG_AUTOLOAD="${XDG_DATA_HOME:-${HOME}/.local/share}/nvim/site/autoload/plug.vim"
+# vim-plug's own default for Neovim.
+VIM_PLUGIN_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/nvim/plugged"
 NERD_FONT_DIR="${HOME}/Library/Fonts"
 
 dotfiles_detect_os() {
@@ -91,6 +95,8 @@ dotfiles_detect_os() {
 
 # Every setting name (GLOSSARY: セッティング), in the order they are installed.
 ALL_SETTINGS='bash zsh tmux lazygit git nvim'
+
+ALL_PROFILES='portable local server'
 
 dotfiles_profile_settings() {
   case "$1" in
@@ -200,6 +206,21 @@ dotfiles_plan_links() {
     for rel in $files; do
       printf '%s\t%s\t%s\n' "$setting" "${HOME}/${rel}" "$rel"
     done
+  done
+}
+
+# dotfiles_plan_tools <os> <settings>
+# Prints a line for each tool the installer unpacks under ~/.local:
+# install_dir<TAB>path of the program in it<TAB>its links in NVIM_LINK_DIR
+# (space-separated names)
+dotfiles_plan_tools() {
+  local setting
+  for setting in $2; do
+    case "$setting" in
+      tmux) [[ "$1" != linux ]] || printf '%s\t%s\t%s\n' "$TMUX_INSTALL_DIR" tmux tmux ;;
+      lazygit) printf '%s\t%s\t%s\n' "$LAZYGIT_INSTALL_DIR" lazygit lazygit ;;
+      nvim) printf '%s\t%s\t%s\n' "$NVIM_INSTALL_DIR" bin/nvim 'nvim vi' ;;
+    esac
   done
 }
 

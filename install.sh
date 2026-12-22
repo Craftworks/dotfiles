@@ -61,7 +61,7 @@ dotfiles_usage() {
     'Settings [profiles that include them]:'
   for setting in $ALL_SETTINGS; do
     profiles=''
-    for profile in portable local server; do
+    for profile in $ALL_PROFILES; do
       if dotfiles_has_word "$(dotfiles_profile_settings "$profile")" "$setting"; then
         profiles="${profiles:+$profiles, }$profile"
       fi

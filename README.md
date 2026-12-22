@@ -29,6 +29,8 @@ OS は自動で判定されるので、対話で選ぶのはプロファイル�
 
 macOS / Linux では、一部だけを入れられます（例: `./install.sh nvim zsh`）。プロファイルがまだ保存されていなければ尋ねます。指定できる名前は `./install.sh --help` で確認してください。
 
+macOS / Linux で入れたものを消すには、`./uninstall.sh` を実行します。一覧を見て確認してから消えます。`./uninstall.sh --dry-run` は一覧だけを出します。
+
 ## tmux のワークフローの準備（macOS の `local`）
 
 iTerm2 が `tmux -CC` で 1 つのアカウントの tmux に接続し、各タブから ssh でほかのアカウントの tmux に入る使い方の準備です。`<account>` は `tmux-project` を実行するアカウント、`<repos>` と `<projects>` は `~/.tmux-project-local` に書くディレクトリです。インストーラはここに書いたことを何もしません。
