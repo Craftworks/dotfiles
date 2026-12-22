@@ -39,6 +39,7 @@ vim.cmd('highlight clear')
 vim.g.colors_name = 'nord'
 vim.g.stub_loads = (vim.g.stub_loads or 0) + 1
 vim.cmd('highlight StubScheme guifg=#5e81ac')
+vim.cmd('highlight NvimTreeGitDirty guifg=#ebcb8b')
 if vim.g.stub_diff_mode == 'fg' then
   vim.cmd('highlight DiffAdd guifg=#a3be8c guibg=NONE')
 end
@@ -109,6 +110,18 @@ VIM
   [ "$output" = 'DiffAdd 144 238 reverse=' ]
 }
 
+@test "without 24-bit colour: the file tree's git status has nord.nvim's colours" {
+  run_nvim <<'VIM'
+for name in ['Dirty', 'New', 'Deleted', 'Ignored']
+  call add(out, name . ' ' . Hl('NvimTreeGit' . name . 'Icon', 'fg', 'cterm'))
+endfor
+VIM
+  [ "$output" = "Dirty 186
+New 144
+Deleted 131
+Ignored 60" ]
+}
+
 @test "a highlight that a plugin defines during startup is converted too" {
   run_nvim 'autocmd VimEnter * highlight LatePlugin guifg=#bf616a ctermfg=1' <<'VIM'
 call add(out, 'LatePlugin ' . Hl('LatePlugin', 'fg', 'cterm'))
@@ -123,11 +136,13 @@ call add(out, 'StubScheme ' . Hl('StubScheme', 'fg#', 'gui'))
 call add(out, 'DiffAdd ' . Hl('DiffAdd', 'fg#', 'gui'))
 call add(out, 'WhitespaceEOL ' . Hl('WhitespaceEOL', 'bg#', 'gui'))
 call add(out, 'loads ' . g:stub_loads)
+call add(out, 'tree icon ' . Hl('NvimTreeGitDirtyIcon', 'fg#', 'gui'))
 VIM
   [ "$output" = "StubScheme #5e81ac
 DiffAdd #a3be8c
 WhitespaceEOL #bf616a
-loads 1" ]
+loads 1
+tree icon #ebcb8b" ]
 }
 
 @test "termguicolors set before the colour file is read: gbprod/nord.nvim from the start" {

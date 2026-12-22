@@ -4,9 +4,12 @@
 " gbprod/nord.nvim (24-bit and Neovide) and nordtheme/vim (the rest) are both
 " named nord, so the first on 'runtimepath' wins. nordtheme/vim is kept off it
 " (vim-plug 'on': []) and sourced by its path.
+"
+" Sourcing it needs g:plugs from vim-plug, with 'nord-vim' on disk. It loads the
+" scheme, fixes 'background' to dark, and keeps WhitespaceEOL and the file
+" tree's git status coloured. The caller matches WhitespaceEOL.
 
 let s:truecolor = v:false
-let s:loading = v:false
 let s:levels = [0, 95, 135, 175, 215, 255]
 let s:cache = {'#2e3440': 235}
 
@@ -84,37 +87,46 @@ function! s:convert() abort
   endfor
 endfunction
 
-function! s:load(truecolor) abort
-  " gbprod/nord.nvim sets 'termguicolors', which fires OptionSet again.
-  let s:loading = v:true
-  try
-    let s:truecolor = a:truecolor
-    if a:truecolor
-      lua require('nord').setup({ diff = { mode = 'fg' } })
-      colorscheme nord
-    else
-      " Coloured text on a dark background, not its default inverse blocks.
-      let g:nord_uniform_diff_background = 1
-      execute 'source' fnameescape(g:plugs['nord-vim'].dir . 'colors/nord.vim')
-      " Sourcing a file fires no ColorScheme: plugins redo their highlights on it.
-      doautocmd <nomodeline> ColorScheme nord
-      call s:convert()
+" nord.nvim colours nvim-tree's git status through these groups, which
+" nordtheme/vim lacks. nvim-tree draws with the *Icon groups and does not take
+" the others up after the switch to nord.nvim, so link them here.
+function! s:tree_git() abort
+  for [name, colour] in [['Dirty', '#ebcb8b'], ['New', '#a3be8c'],
+        \ ['Deleted', '#bf616a'], ['Ignored', '#616e88']]
+    if !s:truecolor
+      execute 'highlight NvimTreeGit' . name 'guifg=' . colour
     endif
-  finally
-    let s:loading = v:false
-  endtry
+    execute 'highlight! link NvimTreeGit' . name . 'Icon NvimTreeGit' . name
+  endfor
+endfunction
+
+function! s:load(truecolor) abort
+  " Set first: nord.nvim sets 'termguicolors', which fires OptionSet again.
+  let s:truecolor = a:truecolor
+  if a:truecolor
+    lua require('nord').setup({ diff = { mode = 'fg' } })
+    colorscheme nord
+  else
+    " Coloured text on a dark background, not its default inverse blocks.
+    let g:nord_uniform_diff_background = 1
+    execute 'source' fnameescape(g:plugs['nord-vim'].dir . 'colors/nord.vim')
+    " Sourcing a file fires no ColorScheme: plugins redo their highlights on it.
+    doautocmd <nomodeline> ColorScheme nord
+    call s:convert()
+  endif
 endfunction
 
 augroup dotfiles-colors
   autocmd!
   autocmd ColorScheme * highlight WhitespaceEOL ctermbg=131 guibg=#bf616a
+  autocmd ColorScheme nord call s:tree_git()
   " Plugins set up after this file define highlights of their own.
   autocmd VimEnter * if !s:truecolor | call s:convert() | endif
   if has('nvim')
     " Neovim turns 'termguicolors' on after startup, when it finds that the
     " terminal has 24-bit colour. Never set it here: Neovim then leaves it.
     autocmd OptionSet termguicolors nested
-          \ if &termguicolors && !s:truecolor && !s:loading | call s:load(v:true) | endif
+          \ if &termguicolors && !s:truecolor | call s:load(v:true) | endif
   endif
 augroup END
 

@@ -149,8 +149,8 @@ if g:dotfiles_profile !=# 'portable' && has('unix')
   autocmd FileType perl nnoremap <buffer> <S-Right> :<C-u>!perl -I./lib -I./t/lib -I./extlib/lib/perl5 %<Return>
 endif
 
-" colorscheme resets highlights, so it runs before WhitespaceEOL is matched.
-" colors.vim, next to the real init.vim, also colours WhitespaceEOL.
+" Colours are in colors.vim, next to the real init.vim. Without the plugins,
+" trailing whitespace is in the terminal's red.
 if s:plugins_ready
   execute 'source' fnameescape(fnamemodify(resolve(expand('<sfile>:p')), ':h') . '/colors.vim')
 else
