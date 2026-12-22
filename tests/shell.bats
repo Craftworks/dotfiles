@@ -70,8 +70,8 @@ prompt_of_bash() {
 @test "bash without the git prompt helper shows no error in the prompt" {
   run prompt_of_bash
   [ "$status" -eq 0 ]
+  # The branch may still show: some systems define __git_ps1 themselves.
   case "$output" in *"command not found"*) false ;; esac
-  case "$output" in *"(trunk)"*) false ;; esac
   # the prompt itself is still shown, with the directory name
   case "$output" in *"work"*) ;; *) false ;; esac
 }

@@ -648,8 +648,14 @@ assert_local_links_without_tmux_binary() {
 
 @test "macOS without tmux on PATH advises brew install the same way" {
   echo local >"$PROFILE"
+  # The system may have a tmux of its own in /usr/bin.
+  local system_bin="$BATS_TEST_TMPDIR/system-bin"
+  mkdir "$system_bin"
+  ln -sf /usr/bin/* /bin/* "$system_bin"
+  rm -f "$system_bin/tmux"
 
-  run install_named bash zsh tmux git
+  run env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" \
+    PATH="$FAKE_BIN:$system_bin" "$REPO/install.sh" bash zsh tmux git </dev/null
 
   [ "$status" -ne 0 ]
   assert_local_links_without_tmux_binary

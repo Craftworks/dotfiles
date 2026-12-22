@@ -151,7 +151,7 @@ iTerm2 は 1 つのアカウントの tmux に `-CC` で接続し、ほかのア
 
 ### bash
 
-- **`.bashrc` のプロンプト**: `__git_ps1` が定義されているときだけ、`PS1` にブランチの表示（`$(__git_ps1)`）を入れる。定義するのは `~/.git-prompt.sh` で、リンクするのは `local` だけ。`portable` / `server` ではブランチ無しのプロンプトになり、エラーは出ない。
+- **`.bashrc` のプロンプト**: `__git_ps1` が定義されているときだけ、`PS1` にブランチの表示（`$(__git_ps1)`）を入れる。定義するのは `~/.git-prompt.sh` で、リンクするのは `local` だけ。`portable` / `server` では、システムの bash-completion が定義していない限りブランチ無しのプロンプトになり、エラーは出ない。
 - **`.bashrc-snowleopard`**: 自分の `PS1` に `$(__git_ps1)` を持つが、ガードしない。`.bashrc` が `.bashrc-darwin` 経由で読んだ後に `PS1` を代入し直すので、この `PS1` は使われない。
 
 ### PowerShell
