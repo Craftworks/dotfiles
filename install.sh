@@ -5,83 +5,27 @@
 # ones. Run with --help for the command line.
 set -euo pipefail
 
-PROFILE_FILE="${HOME}/.dotfiles-profile"
 # The caller's PATH, kept because the vim-plug step prepends to PATH.
 CALLER_PATH="$PATH"
-DOTFILES_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-dotfiles_msg() {
-  printf '%s\n' "$*" >&2
-}
-
-# MesloLGS Nerd Font Mono (macOS local): these four faces of Meslo.tar.xz, each
-# pinned as MESLO_SHA256_<style>.
-NERD_FONT_STYLES='Regular Bold Italic BoldItalic'
-
-# Loads install-pins.env (shared with Install-Dotfiles.ps1; format contract
-# is in that file). Only KEY='value' lines are accepted and nothing is
-# executed, so both installers read exactly the same values.
-dotfiles_load_pins() {
-  local file="${DOTFILES_ROOT}/install-pins.env"
-  local re="^([A-Za-z0-9_]+)='([^']*)'$"
-  local line n=0 key
-  if [[ ! -f "$file" ]]; then
-    dotfiles_msg "dotfiles install: stopped — missing $file (pinned versions); restore it from git"
-    exit 1
-  fi
-  while IFS= read -r line || [[ -n "$line" ]]; do
-    n=$((n + 1))
-    [[ -z "$line" || "$line" == \#* ]] && continue
-    if [[ ! "$line" =~ $re ]]; then
-      dotfiles_msg "dotfiles install: stopped — $file line $n is not KEY='value': $line"
-      exit 1
-    fi
-    printf -v "PIN_${BASH_REMATCH[1]}" '%s' "${BASH_REMATCH[2]}"
-  done <"$file"
-  for key in NVIM_VERSION NVIM_SHA256_macos_arm64 NVIM_SHA256_macos_x86_64 \
-    NVIM_SHA256_linux_arm64 NVIM_SHA256_linux_x86_64 VIM_PLUG_COMMIT VIM_PLUG_SHA256 \
-    NERD_FONTS_VERSION NERD_FONTS_MESLO_SHA256 \
-    MESLO_SHA256_${NERD_FONT_STYLES// / MESLO_SHA256_} \
-    TMUX_VERSION TMUX_SHA256_linux_arm64 TMUX_SHA256_linux_x86_64 \
-    LAZYGIT_VERSION LAZYGIT_SHA256_darwin_arm64 LAZYGIT_SHA256_darwin_x86_64 \
-    LAZYGIT_SHA256_linux_arm64 LAZYGIT_SHA256_linux_x86_64; do
-    key="PIN_${key}"
-    if [[ -z "${!key:-}" ]]; then
-      dotfiles_msg "dotfiles install: stopped — $file has no value for ${key#PIN_}"
-      exit 1
-    fi
-  done
-}
-dotfiles_load_pins
+DOTFILES_COMMAND=install
+# shellcheck source=install-layout.sh
+source "$(dirname "${BASH_SOURCE[0]}")/install-layout.sh"
 
 VIM_PLUG_COMMIT="$PIN_VIM_PLUG_COMMIT"
 VIM_PLUG_URL="https://raw.githubusercontent.com/junegunn/vim-plug/${VIM_PLUG_COMMIT}/plug.vim"
 VIM_PLUG_SHA256="$PIN_VIM_PLUG_SHA256"
-VIM_PLUG_AUTOLOAD="${XDG_DATA_HOME:-${HOME}/.local/share}/nvim/site/autoload/plug.vim"
 
 NVIM_VERSION="$PIN_NVIM_VERSION"
 NVIM_RELEASE_URL="https://github.com/neovim/neovim/releases/download/${NVIM_VERSION}"
-# Tarball is unpacked to NVIM_INSTALL_DIR; NVIM_LINK_DIR/nvim points at its
-# bin/nvim. ~/.local/bin is put on PATH by .bashrc when it exists (XDG).
-NVIM_INSTALL_DIR="${HOME}/.local/nvim/${NVIM_VERSION}"
-NVIM_LINK_DIR="${HOME}/.local/bin"
 
 NERD_FONT_URL="https://github.com/ryanoasis/nerd-fonts/releases/download/${PIN_NERD_FONTS_VERSION}/Meslo.tar.xz"
-NERD_FONT_DIR="${HOME}/Library/Fonts"
 
 TMUX_VERSION="$PIN_TMUX_VERSION"
 TMUX_RELEASE_URL="https://github.com/tmux/tmux-builds/releases/download/v${TMUX_VERSION}"
-# Linux: the archive holds the single file tmux, unpacked into TMUX_INSTALL_DIR
-# and linked from the same ~/.local/bin as nvim.
-TMUX_INSTALL_DIR="${HOME}/.local/tmux/${TMUX_VERSION}"
-TMUX_LINK="${NVIM_LINK_DIR}/tmux"
 
 LAZYGIT_VERSION="$PIN_LAZYGIT_VERSION"
 LAZYGIT_RELEASE_URL="https://github.com/jesseduffield/lazygit/releases/download/v${LAZYGIT_VERSION}"
-# macOS and Linux: lazygit is taken out of the archive into LAZYGIT_INSTALL_DIR
-# and linked from the same ~/.local/bin as nvim.
-LAZYGIT_INSTALL_DIR="${HOME}/.local/lazygit/${LAZYGIT_VERSION}"
-LAZYGIT_LINK="${NVIM_LINK_DIR}/lazygit"
 
 # nvim-macos-arm64.tar.gz -> PIN_NVIM_SHA256_macos_arm64
 dotfiles_nvim_asset_sha256() {
@@ -90,37 +34,6 @@ dotfiles_nvim_asset_sha256() {
   key="${key//-/_}"
   [[ -n "${!key:-}" ]] || return 1
   printf '%s\n' "${!key}"
-}
-
-dotfiles_detect_os() {
-  local sys
-  sys="$(uname -s)"
-  case "$sys" in
-    Darwin)
-      printf '%s\n' 'darwin'
-      ;;
-    Linux)
-      printf '%s\n' 'linux'
-      ;;
-    MINGW* | MSYS* | CYGWIN* | Windows_NT*)
-      printf '%s\n' 'windows'
-      ;;
-    *)
-      dotfiles_msg "dotfiles install: error — unsupported OS (uname -s=$sys)"
-      return 1
-      ;;
-  esac
-}
-
-# Every setting name (GLOSSARY: セッティング), in the order they are installed.
-ALL_SETTINGS='bash zsh tmux lazygit git nvim'
-
-dotfiles_profile_settings() {
-  case "$1" in
-    portable) printf '%s\n' 'bash zsh nvim' ;;
-    local) printf '%s\n' "$ALL_SETTINGS" ;;
-    server) printf '%s\n' 'bash tmux lazygit nvim' ;;
-  esac
 }
 
 dotfiles_setting_summary() {
@@ -132,15 +45,6 @@ dotfiles_setting_summary() {
     git) printf '%s\n' '.gitconfig' ;;
     nvim) printf '%s\n' 'pinned Neovim, nvim and vi links, init.vim (local, server: plugins; macOS local: Nerd Font)' ;;
   esac
-}
-
-# dotfiles_has_word <space-separated list> <word>
-dotfiles_has_word() {
-  local word
-  for word in $1; do
-    [[ "$word" == "$2" ]] && return 0
-  done
-  return 1
 }
 
 dotfiles_usage() {
@@ -164,18 +68,6 @@ dotfiles_usage() {
     done
     printf '  %-7s %s [%s]\n' "$setting" "$(dotfiles_setting_summary "$setting")" "$profiles"
   done
-}
-
-# Rejects every argument that is not a setting name, before anything changes.
-dotfiles_check_names() {
-  local arg bad=0
-  for arg in "$@"; do
-    if ! dotfiles_has_word "$ALL_SETTINGS" "$arg"; then
-      dotfiles_msg "dotfiles install: stopped — '$arg' is not a setting name; use one of: $ALL_SETTINGS (see ./install.sh --help). Nothing was changed"
-      bad=1
-    fi
-  done
-  return "$bad"
 }
 
 # dotfiles_check_in_profile <profile> <next step on rejection> <name>...
@@ -240,74 +132,16 @@ dotfiles_prompt_profile() {
   done
 }
 
-dotfiles_read_profile_file() {
-  local line
-  if [[ ! -f "$PROFILE_FILE" ]]; then
-    dotfiles_msg "dotfiles install: error — missing $PROFILE_FILE"
-    return 1
-  fi
-  line="$(head -n 1 "$PROFILE_FILE" | tr -d '[:space:]')"
-  case "$line" in
-    portable | local | server)
-      printf '%s\n' "$line"
-      ;;
-    *)
-      dotfiles_msg "dotfiles install: error — $PROFILE_FILE must contain one line: portable, local, or server (got: $line)"
-      return 1
-      ;;
-  esac
-}
-
-# dotfiles_plan_links <profile> <os> <settings>
-# Prints lines: setting<TAB>home_path<TAB>repo_relative_path
-dotfiles_plan_links() {
-  local profile="$1"
-  local os="$2"
-  local setting files rel base
-
-  for setting in $3; do
-    case "$setting" in
-      bash)
-        files='.bashrc .bash_profile .bash_aliases'
-        if [[ "$os" == linux ]]; then
-          files="$files .bashrc-linux .bash_aliases-linux"
-        elif [[ "$os" == darwin ]]; then
-          files="$files .bashrc-darwin .bash_aliases-darwin"
-        fi
-        if [[ "$profile" == local ]]; then
-          files="$files .git-prompt.sh .git-completion.bash"
-        fi
-        ;;
-      zsh) files='.zshenv .zprofile .zshrc .lscolors' ;;
-      tmux)
-        files='.tmux.conf'
-        # tmux-project builds the sessions iTerm2 shows with -CC: local only.
-        if [[ "$profile" == local ]]; then
-          printf '%s\t%s\t%s\n' tmux "${NVIM_LINK_DIR}/tmux-project" 'tmux/tmux-project'
-        fi
-        ;;
-      git) files='.gitconfig' ;;
-      nvim)
-        # Every profile gets the same init; it reads ~/.dotfiles-profile itself.
-        printf '%s\t%s\t%s\n' nvim "${XDG_CONFIG_HOME:-${HOME}/.config}/nvim/init.vim" 'nvim/init.vim'
-        continue
-        ;;
-      lazygit)
-        # Where lazygit looks: XDG_CONFIG_HOME when set, else the OS default.
-        base="${HOME}/.config"
-        [[ "$os" != darwin ]] || base="${HOME}/Library/Application Support"
-        printf '%s\t%s\t%s\n' lazygit "${XDG_CONFIG_HOME:-$base}/lazygit/config.yml" 'lazygit/config.yml'
-        continue
-        ;;
-    esac
-
-    for rel in $files; do
-      if [[ ! -e "${DOTFILES_ROOT}/${rel}" ]]; then
-        dotfiles_msg "dotfiles install: plan — skip $rel (not in repo)"
-        continue
-      fi
-      printf '%s\t%s\t%s\n' "$setting" "${HOME}/${rel}" "$rel"
-    done
+# Copies a plan from stdin without the dotfiles this clone does not have, naming
+# each one. Files in subdirectories are not checked.
+dotfiles_skip_missing() {
+  local setting home rel
+  while IFS=$'\t' read -r setting home rel; do
+    if [[ "$rel" != */* && ! -e "${DOTFILES_ROOT}/${rel}" ]]; then
+      dotfiles_msg "dotfiles install: plan — skip $rel (not in repo)"
+      continue
+    fi
+    printf '%s\t%s\t%s\n' "$setting" "$home" "$rel"
   done
 }
 
@@ -335,7 +169,7 @@ dotfiles_link_state() {
     printf '%s\n' 'create'
     return 0
   fi
-  if [[ -L "$home_path" ]] && [[ "$(readlink "$home_path")" == "$repo_abs" ]]; then
+  if dotfiles_link_is_to "$home_path" "$repo_abs"; then
     printf '%s\n' 'ok'
     return 0
   fi
@@ -392,7 +226,7 @@ dotfiles_apply_symlinks() {
     rel="${line#*$'\t'}"
     repo_abs="${DOTFILES_ROOT}/${rel}"
 
-    if [[ -L "$home" ]] && [[ "$(readlink "$home")" == "$repo_abs" ]]; then
+    if dotfiles_link_is_to "$home" "$repo_abs"; then
       unchanged=$((unchanged + 1))
       continue
     fi
@@ -502,17 +336,6 @@ dotfiles_download() {
   fi
 }
 
-dotfiles_sha256() {
-  if command -v sha256sum >/dev/null 2>&1; then
-    sha256sum "$1" | cut -d' ' -f1
-  elif command -v shasum >/dev/null 2>&1; then
-    shasum -a 256 "$1" | cut -d' ' -f1
-  else
-    dotfiles_msg 'dotfiles install: stopped: neither sha256sum nor shasum is available to verify checksums'
-    return 1
-  fi
-}
-
 # Unpacks the pinned tarball into NVIM_INSTALL_DIR. The directory only
 # appears once download, checksum, unpack, and a --version run all pass,
 # so a failed run leaves nothing half-installed and a re-run starts clean.
@@ -560,30 +383,13 @@ dotfiles_nvim_install_tarball() (
   dotfiles_msg "dotfiles install: neovim — downloaded and verified ($(( $(date +%s) - start_ts ))s, unpacked to $NVIM_INSTALL_DIR)"
 )
 
-# dotfiles_link_is_own <link> <install dir> <path in it> — succeeds when link is
-# a symlink this installer made for some version of the tool: its target is that
-# path in a directory next to the install dir. The target's text decides, so a
-# link whose version directory is gone is still ours; a link to a directory never
-# is, since we only link programs.
-dotfiles_link_is_own() {
-  local versions="${2%/*}" current version
-  [[ -L "$1" && ! -d "$1" ]] || return 1
-  current="$(readlink "$1")"
-  version="${current#"$versions/"}"
-  version="${version%"/$3"}"
-  [[ "$current" == "$versions/$version/$3" ]] || return 1
-  case "$version" in
-    '' | .* | */*) return 1 ;;
-  esac
-}
-
 # dotfiles_link_binary <name> <link> <install dir> <path in it> — points link at
 # that path of the unpacked pinned version. Creates a missing link and moves our
 # own link from another version, which stays if the move fails; refuses to
 # replace anything else. <name> only labels the messages.
 dotfiles_link_binary() {
   local name="$1" link="$2" target="$3/$4" old='' new="$2.dotfiles-new"
-  if [[ -L "$link" ]] && [[ "$(readlink "$link")" == "$target" ]]; then
+  if dotfiles_link_is_to "$link" "$target"; then
     dotfiles_msg "dotfiles install: $name — link already correct: $link -> $target"
     return 0
   fi
@@ -830,15 +636,6 @@ dotfiles_ensure_vim_plugins() {
       return 1
       ;;
   esac
-}
-
-dotfiles_font_file() {
-  printf 'MesloLGSNerdFontMono-%s.ttf\n' "$1"
-}
-
-dotfiles_font_sha256() {
-  local key="PIN_MESLO_SHA256_$1"
-  printf '%s\n' "${!key}"
 }
 
 # Makes the four files in NERD_FONT_DIR match their pins. Nothing is downloaded
@@ -1089,7 +886,7 @@ dotfiles_check_git_for_lazygit() {
 }
 
 main() {
-  local os profile start_ts arg settings setting plan=''
+  local os profile start_ts arg settings plan=''
   local named=0 ask=1 not_done next tmux_advice='' git_warning=''
 
   for arg in "$@"; do
@@ -1146,12 +943,7 @@ main() {
       next='to change the profile, run ./install.sh with no arguments'
     fi
     dotfiles_check_in_profile "$profile" "$next" "$@" || exit 1
-    settings=''
-    for setting in $ALL_SETTINGS; do
-      if dotfiles_has_word "$*" "$setting"; then
-        settings="${settings:+$settings }$setting"
-      fi
-    done
+    settings="$(dotfiles_order_settings "$@")"
   else
     settings="$(dotfiles_profile_settings "$profile")"
   fi
@@ -1186,7 +978,7 @@ main() {
   fi
 
   if [[ "$os" == darwin || "$os" == linux ]]; then
-    plan="$(dotfiles_plan_links "$profile" "$os" "$settings")"
+    plan="$(dotfiles_plan_links "$profile" "$os" "$settings" | dotfiles_skip_missing)"
     dotfiles_apply_symlinks "$plan"
   else
     dotfiles_msg 'dotfiles install: symlinks skipped (non-Unix OS)'
