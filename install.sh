@@ -560,34 +560,60 @@ dotfiles_nvim_install_tarball() (
   dotfiles_msg "dotfiles install: neovim — downloaded and verified ($(( $(date +%s) - start_ts ))s, unpacked to $NVIM_INSTALL_DIR)"
 )
 
-# Points NVIM_LINK_DIR/nvim at the unpacked binary; refuses to replace
-# anything else that is already there. Reports created / already correct.
-dotfiles_nvim_link_binary() {
-  local target="${NVIM_INSTALL_DIR}/bin/nvim"
-  local link="${NVIM_LINK_DIR}/nvim"
+# dotfiles_link_is_own <link> <install dir> <path in it> — succeeds when link is
+# a symlink this installer made for some version of the tool: its target is that
+# path in a directory next to the install dir. Only the target's text counts, so
+# a link whose version directory is gone is still ours.
+dotfiles_link_is_own() {
+  local versions="${2%/*}" current version
+  [[ -L "$1" ]] || return 1
+  current="$(readlink "$1")"
+  version="${current#"$versions/"}"
+  version="${version%"/$3"}"
+  [[ "$current" == "$versions/$version/$3" ]] || return 1
+  case "$version" in
+    '' | .* | */*) return 1 ;;
+  esac
+}
+
+# dotfiles_link_binary <name> <link> <install dir> <path in it> — points link at
+# that path of the unpacked pinned version. Creates a missing link and moves our
+# own link from another version; refuses to replace anything else. <name> only
+# labels the messages.
+dotfiles_link_binary() {
+  local name="$1" link="$2" target="$3/$4" old=''
   if [[ -L "$link" ]] && [[ "$(readlink "$link")" == "$target" ]]; then
-    dotfiles_msg "dotfiles install: neovim — link already correct: $link -> $target"
+    dotfiles_msg "dotfiles install: $name — link already correct: $link -> $target"
     return 0
   fi
-  if [[ -e "$link" || -L "$link" ]]; then
-    dotfiles_msg "dotfiles install: neovim — stopped: $link exists and is not a symlink to $target; move it away and re-run"
+  if dotfiles_link_is_own "$link" "$3" "$4"; then
+    old="$(readlink "$link")"
+  elif [[ -e "$link" || -L "$link" ]]; then
+    dotfiles_msg "dotfiles install: $name — stopped: $link exists and is not a symlink to $target; move it away and re-run"
     return 1
   fi
-  if ! mkdir -p "$NVIM_LINK_DIR" || ! ln -s "$target" "$link"; then
-    dotfiles_msg "dotfiles install: neovim — stopped: could not create $link -> $target (see the error above); check that $NVIM_LINK_DIR is a writable directory and re-run"
+  # -f only ever replaces our own link: anything else has stopped above.
+  if ! mkdir -p "$(dirname "$link")" || ! ln -sfn "$target" "$link"; then
+    dotfiles_msg "dotfiles install: $name — stopped: could not link $link -> $target (see the error above); check that $(dirname "$link") is a writable directory and re-run"
     return 1
   fi
-  dotfiles_msg "dotfiles install: neovim — link created: $link -> $target"
+  if [[ -n "$old" ]]; then
+    dotfiles_msg "dotfiles install: $name — link moved: $link -> $target (was $old)"
+  else
+    dotfiles_msg "dotfiles install: $name — link created: $link -> $target"
+  fi
 }
 
 # Points NVIM_LINK_DIR/vi at the same binary as NVIM_LINK_DIR/nvim.
 #   missing                              -> create
 #   symlink resolving to that binary     -> nothing (relative links count)
+#   our own link to another version      -> move
 #   broken / other symlink, regular file -> show what is there and ask;
 #                                           declined or non-interactive -> fail
 #   anything else (directory, ...)       -> fail without asking
-# Never replaces anything without an explicit "y" from a terminal, and fails
-# when ln fails, so "created" / "replaced" are only printed for a real link.
+# Never replaces anything but our own link without an explicit "y" from a
+# terminal, and fails when ln fails, so "created" / "replaced" are only printed
+# for a real link.
 dotfiles_vi_link() {
   local target="${NVIM_INSTALL_DIR}/bin/nvim"
   local link="${NVIM_LINK_DIR}/vi"
@@ -599,6 +625,10 @@ dotfiles_vi_link() {
     if [[ "$link" -ef "$target" ]]; then
       dotfiles_msg "dotfiles install: vi — already correct: $link -> $current (resolves to $target)"
       return 0
+    fi
+    if dotfiles_link_is_own "$link" "$NVIM_INSTALL_DIR" bin/nvim; then
+      dotfiles_link_binary vi "$link" "$NVIM_INSTALL_DIR" bin/nvim
+      return
     fi
     if [[ -e "$link" ]]; then
       what="symlink to another existing file: $link -> $current"
@@ -668,7 +698,7 @@ dotfiles_ensure_nvim() {
   else
     dotfiles_nvim_install_tarball "$os" || return 1
   fi
-  dotfiles_nvim_link_binary || return 1
+  dotfiles_link_binary neovim "${NVIM_LINK_DIR}/nvim" "$NVIM_INSTALL_DIR" bin/nvim || return 1
   dotfiles_nvim_remove_legacy_link
   dotfiles_vi_link || return 1
   dotfiles_msg "dotfiles install: neovim — installed via official tarball $NVIM_VERSION: ${NVIM_LINK_DIR}/{nvim,vi} -> ${NVIM_INSTALL_DIR}/bin/nvim"
@@ -1003,29 +1033,15 @@ dotfiles_install_release() (
 
 # dotfiles_ensure_release <name> <url> <expected sha256> <install dir> <link>
 #   <version flag> — makes sure the pinned <name> is unpacked and the link
-# points at it; an unpacked version is reused. Refuses to replace anything else
-# at the link.
+# points at it, as dotfiles_link_binary does; an unpacked version is reused.
 dotfiles_ensure_release() {
-  local name="$1" dir="$4" link="$5"
-  local target="${dir}/${name}"
-  if [[ -x "$target" ]]; then
+  local name="$1" dir="$4"
+  if [[ -x "$dir/$name" ]]; then
     dotfiles_msg "dotfiles install: $name — reusing earlier unpack at $dir"
   else
     dotfiles_install_release "$name" "$2" "$3" "$dir" "$6" || return 1
   fi
-  if [[ -L "$link" ]] && [[ "$(readlink "$link")" == "$target" ]]; then
-    dotfiles_msg "dotfiles install: $name — link already correct: $link -> $target"
-    return 0
-  fi
-  if [[ -e "$link" || -L "$link" ]]; then
-    dotfiles_msg "dotfiles install: $name — stopped: $link exists and is not a symlink to $target; move it away and re-run"
-    return 1
-  fi
-  if ! mkdir -p "$(dirname "$link")" || ! ln -s "$target" "$link"; then
-    dotfiles_msg "dotfiles install: $name — stopped: could not create $link -> $target (see the error above); check that $(dirname "$link") is a writable directory and re-run"
-    return 1
-  fi
-  dotfiles_msg "dotfiles install: $name — link created: $link -> $target"
+  dotfiles_link_binary "$name" "$5" "$dir" "$name"
 }
 
 # Linux: the pinned tmux-builds binary, whose archive holds only the file tmux.
