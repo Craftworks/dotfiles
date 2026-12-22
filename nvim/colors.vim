@@ -6,12 +6,16 @@
 " (vim-plug 'on': []) and sourced by its path.
 "
 " Sourcing it needs g:plugs from vim-plug, with 'nord-vim' on disk. It loads the
-" scheme, fixes 'background' to dark, and keeps WhitespaceEOL and the file
-" tree's git status coloured. The caller matches WhitespaceEOL.
+" scheme, fixes 'background' to dark, darkens nord's background, and keeps
+" WhitespaceEOL, the file tree's black sidebar and its git status coloured.
+" The caller matches WhitespaceEOL.
 
 let s:truecolor = v:false
 let s:levels = [0, 95, 135, 175, 215, 255]
-let s:cache = {'#2e3440': 235}
+let s:cache = {}
+" nord's background, and the darker one shown in its place.
+let s:nord_bg = '#2e3440'
+let s:dark_bg = '#13161b'
 
 function! s:nearest_level(value) abort
   let best = 0
@@ -30,9 +34,7 @@ function! s:distance(a, b) abort
 endfunction
 
 " The index from 16 to 255 nearest to '#rrggbb' by squared RGB distance:
-" the nearest of the colour cube and of the grey ramp. The one exception,
-" seeded in the cache, is nord's background, whose nearest index is visibly
-" brighter than nord.
+" the nearest of the colour cube and of the grey ramp.
 function! s:to256(hex) abort
   let key = tolower(a:hex)
   if !has_key(s:cache, key)
@@ -63,6 +65,17 @@ function! s:gui_colour(id, attr) abort
   return get(get(v:, 'colornames', {}), tolower(colour), '')
 endfunction
 
+" Paint s:dark_bg wherever a highlight paints nord's background. Text in
+" nord's background colour keeps it.
+function! s:darken() abort
+  for name in getcompletion('', 'highlight')
+    let id = hlID(name)
+    if synIDtrans(id) == id && tolower(s:gui_colour(id, 'bg#')) ==# s:nord_bg
+      execute 'highlight' name 'guibg=' . s:dark_bg
+    endif
+  endfor
+endfunction
+
 " nordtheme/vim names only the terminal's 16 colours, and other highlights keep
 " theirs. Give each the 256-colour counterpart of its GUI colour, or none when
 " it has no GUI colour, so that the terminal's palette does not decide the look.
@@ -87,6 +100,17 @@ function! s:convert() abort
   endfor
 endfunction
 
+" The file tree is black. Its status line stays, as each window has one, but
+" shows nothing: its text is black too.
+function! s:tree_black() abort
+  highlight NvimTreeNormal guifg=#d8dee9 guibg=#000000
+  highlight! link NvimTreeNormalNC NvimTreeNormal
+  highlight! link NvimTreeSignColumn NvimTreeNormal
+  for name in ['EndOfBuffer', 'StatusLine', 'StatusLineNC']
+    execute 'highlight! NvimTree' . name 'guifg=#000000 guibg=#000000'
+  endfor
+endfunction
+
 " nord.nvim colours nvim-tree's git status through these groups, which
 " nordtheme/vim lacks. nvim-tree draws with the *Icon groups and does not take
 " the others up after the switch to nord.nvim, so link them here.
@@ -106,12 +130,14 @@ function! s:load(truecolor) abort
   if a:truecolor
     lua require('nord').setup({ diff = { mode = 'fg' } })
     colorscheme nord
+    call s:darken()
   else
     " Coloured text on a dark background, not its default inverse blocks.
     let g:nord_uniform_diff_background = 1
     execute 'source' fnameescape(g:plugs['nord-vim'].dir . 'colors/nord.vim')
     " Sourcing a file fires no ColorScheme: plugins redo their highlights on it.
     doautocmd <nomodeline> ColorScheme nord
+    call s:darken()
     call s:convert()
   endif
 endfunction
@@ -119,9 +145,9 @@ endfunction
 augroup dotfiles-colors
   autocmd!
   autocmd ColorScheme * highlight WhitespaceEOL ctermbg=131 guibg=#bf616a
-  autocmd ColorScheme nord call s:tree_git()
+  autocmd ColorScheme nord call s:tree_black() | call s:tree_git()
   " Plugins set up after this file define highlights of their own.
-  autocmd VimEnter * if !s:truecolor | call s:convert() | endif
+  autocmd VimEnter * call s:darken() | if !s:truecolor | call s:convert() | endif
   if has('nvim')
     " Neovim turns 'termguicolors' on after startup, when it finds that the
     " terminal has 24-bit colour. Never set it here: Neovim then leaves it.

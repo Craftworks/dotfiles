@@ -41,13 +41,17 @@ if not icons then
   glyphs.bookmark = "*"
 end
 
+local width = 18
+-- Neovim widens the current window to 'winwidth' (default 20), the tree too.
+vim.o.winwidth = width
+
 require("nvim-tree").setup({
   on_attach = on_attach,
   disable_netrw = true,
   -- nvim-tree's own handling of directory buffers puts the tree in place of
   -- the editor window; a directory given at startup is handled below instead.
   hijack_directories = { enable = false },
-  view = { width = 25 },
+  view = { width = width },
   tab = { sync = { open = true, close = true } },
   -- Show dotfiles and git-ignored files; U toggles the .git filter.
   filters = { git_ignored = false, custom = { "^\\.git$" } },
@@ -55,6 +59,8 @@ require("nvim-tree").setup({
   renderer = {
     -- The directory's name only: the full path is cut off at this width.
     root_folder_label = ":t",
+    -- A name cut off at this width is shown whole while the cursor is on it.
+    full_name = true,
     icons = { show = { file = icons, folder = icons }, glyphs = glyphs },
   },
 })
