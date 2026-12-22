@@ -17,7 +17,7 @@ macOS / Linux:
 
 macOS の `local` では、先に Homebrew で tmux を入れておきます（`brew install tmux`）。
 
-Windows（PowerShell。Make や bash は不要）:
+Windows（PowerShell。bash は不要）:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\Install-Dotfiles.ps1
@@ -97,7 +97,3 @@ Neovim を入れられない環境では、同じ設定を Vim（8.0.1630 以降
 ```sh
 vim -N -u /path/to/dotfiles/nvim/init.vim
 ```
-
-## legacy
-
-- `make install`（`Makefile` / `_install.sh` / `_uninstall.sh`）は、統合インストーラができるまでの legacy です。新しい環境では `install.sh` を使ってください。
