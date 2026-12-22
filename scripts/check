@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Runs every automated check of this repository: ShellCheck on all shell
-# scripts, then all bats tests. Takes no arguments and works from any
-# directory. Exits 0 only when every check ran and passed; a failing check does
-# not keep the next one from running.
+# Runs every automated check of this repository: ShellCheck on the files whose
+# first line says they are sh or bash, then all bats tests. Takes no arguments
+# and works from any directory. Exits 0 when both ran and neither failed; a
+# failing one does not keep the other from running. Tests that bats skips, such
+# as those for a missing Neovim or tmux, do not count as failures.
 #
 # Needs git, ShellCheck, bats-core and GNU parallel, and installs none of them.
 
@@ -45,16 +46,13 @@ need_tool 'GNU parallel' parallel parallel is_gnu_parallel
 # files count before they are added to git.
 listed="$(git -c core.quotePath=false ls-files --cached --others --exclude-standard)" ||
   stop 'git could not list the files of the repository'
+shell_line='^#!.*[/ ](ba)?sh( |$)|^# shellcheck shell='
 scripts=()
 while IFS= read -r file; do
   [ -f "$file" ] || continue # deleted but still in the index, or a nested repository
   [ -r "$file" ] || stop "cannot read $file"
   IFS= read -r first_line <"$file"
-  case "$first_line" in
-    '#!/bin/sh'* | '#!/bin/bash'* | '#!/usr/bin/env bash'* | '# shellcheck shell='*)
-      scripts+=("$file")
-      ;;
-  esac
+  [[ ! "$first_line" =~ $shell_line ]] || scripts+=("$file")
 done <<<"$listed"
 
 jobs="$(getconf _NPROCESSORS_ONLN)" || stop 'cannot tell the number of CPUs'

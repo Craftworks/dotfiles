@@ -12,8 +12,12 @@ setup() {
   BATS_LOG="$BATS_TEST_TMPDIR/bats-args"
   mkdir -p "$WORK/scripts" "$WORK/tests" "$FAKE_BIN"
 
+  # Nothing of the developer's git config, in setup or in the run.
+  export HOME="$BATS_TEST_TMPDIR"
+  unset XDG_CONFIG_HOME
+
   local program
-  for program in bash cat dirname getconf git grep; do
+  for program in bash dirname getconf git; do
     printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v "$program")" >"$FAKE_BIN/$program"
     chmod +x "$FAKE_BIN/$program"
   done
@@ -32,7 +36,7 @@ fake_command() {
 }
 
 check() {
-  env -i HOME="$BATS_TEST_TMPDIR" PATH="$FAKE_BIN" "$WORK/scripts/check" </dev/null
+  env -i HOME="$HOME" PATH="$FAKE_BIN" "$WORK/scripts/check" </dev/null
 }
 
 # Plain [ ] and grep throughout: on bash 3.2 a failing [[ ]] in the middle of
@@ -47,6 +51,9 @@ assert_output_contains() {
 @test "every shell script and sourced helper is linted, tracked or not" {
   printf '#!/usr/bin/env bash\n' >"$WORK/tracked.sh"
   printf '#!/bin/sh\n' >"$WORK/no-extension"
+  printf '#! /usr/bin/env sh\n' >"$WORK/env-sh"
+  printf '#!/bin/bash -e\n' >"$WORK/with-option"
+  printf '#!/usr/bin/env zsh\n' >"$WORK/zsh-script"
   printf '# shellcheck shell=bash\n' >"$WORK/tests/helpers.bash"
   git -C "$WORK" add .
   printf '#!/bin/bash\n' >"$WORK/new and untracked"
@@ -58,8 +65,8 @@ assert_output_contains() {
   run check
 
   [ "$status" -eq 0 ]
-  diff <(printf '%s\n' 'new and untracked' no-extension scripts/check \
-    tests/helpers.bash tracked.sh) <(grep -v '^-' "$SHELLCHECK_LOG" | LC_ALL=C sort)
+  diff <(printf '%s\n' env-sh 'new and untracked' no-extension scripts/check \
+    tests/helpers.bash tracked.sh with-option) <(grep -v '^-' "$SHELLCHECK_LOG" | LC_ALL=C sort)
 }
 
 @test "the whole test directory runs, in parallel" {

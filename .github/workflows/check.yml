@@ -30,19 +30,20 @@ jobs:
           sudo apt-get install --yes --no-install-recommends bats parallel shellcheck
 
       # The tests that need a real Neovim or tmux are skipped without one. Each
-      # gets its own HOME: only server installs tmux, and only portable installs
-      # Neovim without its plugins.
+      # gets its own HOME, because no profile fits both: portable has no tmux,
+      # and the others download the Neovim plugins. The Linux runner sets
+      # XDG_CONFIG_HOME, which would put links outside that HOME.
       - name: Install the pinned Neovim
         run: |
           mkdir "$RUNNER_TEMP/nvim-home"
-          HOME="$RUNNER_TEMP/nvim-home" ./install.sh nvim <<<portable
+          env -u XDG_CONFIG_HOME HOME="$RUNNER_TEMP/nvim-home" ./install.sh nvim <<<portable
           echo "$RUNNER_TEMP/nvim-home/.local/bin" >>"$GITHUB_PATH"
 
       - name: Install the pinned tmux (Linux)
         if: runner.os == 'Linux'
         run: |
           mkdir "$RUNNER_TEMP/tmux-home"
-          HOME="$RUNNER_TEMP/tmux-home" ./install.sh tmux <<<server
+          env -u XDG_CONFIG_HOME HOME="$RUNNER_TEMP/tmux-home" ./install.sh tmux <<<server
           echo "$RUNNER_TEMP/tmux-home/.local/bin" >>"$GITHUB_PATH"
 
       - name: Run scripts/check
