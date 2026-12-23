@@ -10,7 +10,8 @@
 #
 # Every fake is a symlink to one fixed executable, with its body in a data file:
 # macOS holds up the first run of each new executable, and one per fake took
-# more than half of the suite's time there.
+# more than half of the suite's time there. So replace a fake only by calling
+# this again: writing to its path would change the tracked executable.
 fake_command() {
   printf '%s\n' "$2" >"$FAKE_BIN/$1.body"
   ln -sf "$REPO/tests/fake-command" "$FAKE_BIN/$1"
