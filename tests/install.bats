@@ -16,8 +16,7 @@ setup() {
 install_named_answering() {
   local answer="$1"
   shift
-  env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" \
-    PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" "$@" <<<"$answer"
+  in_test_home "$REPO/install.sh" "$@" <<<"$answer"
 }
 
 # assert_step_outcome <step number> done|skipped|stopped — the step ended with this
@@ -333,7 +332,7 @@ assert_portable_install() {
     run install_named zsh "$flag"
 
     [ "$status" -eq 0 ]
-    for setting in bash zsh tmux lazygit git nvim; do
+    for setting in bash zsh tmux lazygit git nvim neovide; do
       grep -qE "^  $setting " <<<"$output"
     done
     [ -z "$(ls -A "$TEST_HOME")" ]
@@ -349,7 +348,7 @@ assert_portable_install() {
     run install_named zsh "$name"
 
     [ "$status" -ne 0 ]
-    assert_output_contains "'$name' is not a setting name; use one of: bash zsh tmux lazygit git nvim (see"
+    assert_output_contains "'$name' is not a setting name; use one of: bash zsh tmux lazygit git nvim neovide (see"
     assert_output_contains 'Nothing was changed'
     diff <(echo .dotfiles-profile) <(ls -A "$TEST_HOME")
     diff <(echo portable) "$PROFILE"

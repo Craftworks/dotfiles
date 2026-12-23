@@ -1,6 +1,25 @@
 # Neovide
 
-`install-neovide.sh` は、DMG の checksum 確認の後、マウントの前に、Neovide の設定の `neovim-bin` を固定版の Neovim にする。マウントで止まっても設定は残る。
+macOS の `local` だけにあるセッティング `neovide`。`install-neovide.sh` は `install.sh` が読み込む関数のファイルで、単独では実行しない。ピンの読み込み、ダウンロード、sha256 の確認は `install.sh` と `install-layout.sh` のものを使う。
+
+## 尋ねるとき
+
+- 引数なしの実行で、`/Applications` にも `~/Applications` にも `Neovide.app` が無いときだけ、プロファイルを選んだ直後、何かを変える前に 1 回尋ねる。既定は「入れない」で、Enter だけと入力の終わりも同じ。
+- 答えは保存しない。断られたら、設定を含めて Neovide のものに触れず、後で入れるコマンド `./install.sh neovide` を表示する。
+- `./install.sh neovide` は、指定したことを同意とみなし、尋ねない。
+
+## 本体
+
+導入は、ほかの段階がすべて済んだ後に行う。失敗しても、ほかの段階の結果と警告を表示してから、非ゼロで止める。
+
+- **無いとき**: ピンした DMG を `$TMPDIR` の下に取り、sha256 を確かめてから `/Applications` に入れる。アカウントが `/Applications` に書けなければ `~/Applications` に入れる（無ければ作る）。同じディレクトリの隠しディレクトリにコピーしてから rename するので、失敗や中断は `Neovide.app` を残さない。
+- **あるとき**: どちらの場所でも、尋ねず、ダウンロードせず、置き換えない。更新は、利用者が消してからインストーラを実行し直す。
+- **版の確認**: 既にある本体が 0.16.0（IME の変換中の文字をその場に表示する機能が戻った版）より古ければ警告し、続行して成功で終わる。最低版はピンではなく、`install-neovide.sh` の定数。版を読めなければ、古いとはみなさず、非ゼロで止める。
+- **アンインストール**: 本体はアカウントの間で共有され、誰が入れたか見分けられないので、`uninstall.sh` は本体も設定も残して表示する。
+
+## 設定
+
+この実行で入れたときも、既に入っていたときも、Neovide の設定の `neovim-bin` を固定版の Neovim にする。同じ Mac の 2 つ目のアカウントも、自分の設定を得る。
 
 - **場所**: Finder から開いた Neovide が読む `$HOME/.config/neovide/config.toml`。GUI アプリはシェルの `XDG_CONFIG_HOME` を受け取らないので、`XDG_CONFIG_HOME` は無視する（`init.vim` の配置とは違う）。
 - **値**: `$HOME/.local/bin/nvim` を展開した絶対パス（Neovide は `~` も `$HOME` も展開しない）。Neovim がまだ無くても書く。
@@ -17,5 +36,7 @@
 | 読めない、書けない | パス、原因、次にすることを表示して非ゼロで止める |
 
 - 書き込みは同じディレクトリの一時ファイルから rename し、中断しても元の内容が残る。
+
+## フォント
 
 `nvim/neovide.vim` の `guifont` は、未設定なら MesloLGS Nerd Font Mono を先頭、Menlo を代わりにする。利用者が設定済みのフォントはそれより優先する。Neovim の `guifont` には空でない既定値があるので、未設定かどうかは値でなく `was_set` で判定する。

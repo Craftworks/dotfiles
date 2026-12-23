@@ -16,8 +16,7 @@ teardown() {
 
 # uninstall [argument]... — with stdin at its end, so a prompt cannot be answered.
 uninstall() {
-  env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" \
-    PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/uninstall.sh" "$@" </dev/null
+  in_test_home "$REPO/uninstall.sh" "$@" </dev/null
 }
 
 # put <path under HOME> [contents] — a regular file.
@@ -223,7 +222,7 @@ assert_unchanged() {
     run uninstall --force "$flag"
     [ "$status" -eq 0 ]
     assert_output_contains 'Usage: ./uninstall.sh'
-    assert_output_contains 'bash zsh tmux lazygit git nvim'
+    assert_output_contains 'bash zsh tmux lazygit git nvim neovide'
     assert_unchanged "$before"
   done
 }
@@ -256,16 +255,16 @@ assert_unchanged() {
   assert_unchanged "$before"
 
   # Closed rather than empty, and a "y" that no terminal sent.
-  run env -i HOME="$TEST_HOME" PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/uninstall.sh" <&-
+  run in_test_home "$REPO/uninstall.sh" <&-
   [ "$status" -ne 0 ]
   assert_unchanged "$before"
-  run env -i HOME="$TEST_HOME" PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/uninstall.sh" <<<y
+  run in_test_home "$REPO/uninstall.sh" <<<y
   [ "$status" -ne 0 ]
   assert_unchanged "$before"
 }
 
 @test "with stdin closed and nothing to remove the run succeeds" {
-  run env -i HOME="$TEST_HOME" PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/uninstall.sh" <&-
+  run in_test_home "$REPO/uninstall.sh" <&-
 
   [ "$status" -eq 0 ]
   assert_output_contains 'nothing to remove'
@@ -412,11 +411,43 @@ Library/Application Support/lazygit/state.yml'
   put data/nvim/site/autoload/plug.vim
   put data/nvim/plugged/some-plugin/file
 
-  run env -i HOME="$TEST_HOME" XDG_CONFIG_HOME="$TEST_HOME/xdg" XDG_DATA_HOME="$TEST_HOME/data" \
-    PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/uninstall.sh" --force </dev/null
+  run in_test_home XDG_CONFIG_HOME="$TEST_HOME/xdg" XDG_DATA_HOME="$TEST_HOME/data" \
+    "$REPO/uninstall.sh" --force </dev/null
 
   [ "$status" -eq 0 ]
   diff /dev/null <(home_files)
+}
+
+# put_neovide <directory> — an app there, and the config that the installer writes.
+put_neovide() {
+  mkdir -p "$1/Neovide.app/Contents"
+  echo 0.17.4 >"$1/Neovide.app/Contents/Info.plist"
+  put .config/neovide/config.toml 'neovim-bin = "/somewhere/nvim"'
+}
+
+# assert_neovide_left <directory> — the last run succeeded, and left and named both.
+assert_neovide_left() {
+  [ "$status" -eq 0 ]
+  assert_output_contains "$1/Neovide.app — "
+  assert_output_contains "$TEST_HOME/.config/neovide/config.toml — "
+  diff <(echo 0.17.4) "$1/Neovide.app/Contents/Info.plist"
+  diff <(echo 'neovim-bin = "/somewhere/nvim"') "$TEST_HOME/.config/neovide/config.toml"
+}
+
+@test "naming neovide leaves the app and its config, and says so" {
+  put_neovide "$APPLICATIONS"
+  run uninstall --force neovide
+  assert_neovide_left "$APPLICATIONS"
+}
+
+@test "a full uninstall leaves an app in ~/Applications and its config, and says so" {
+  install_all portable Darwin
+  put_neovide "$TEST_HOME/Applications"
+
+  run uninstall --force
+
+  assert_neovide_left "$TEST_HOME/Applications"
+  diff <(printf '%s\n' .config/neovide/config.toml Applications/Neovide.app/Contents/Info.plist) <(home_files)
 }
 
 # assert_check_fails <path under HOME> — while it cannot be read, a run fails and

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Removes what install.sh put on this machine, for all settings or the named
 # ones: home links, unpacked tools and their links, plugins, fonts and the
-# profile file. Shows the list and asks first. Anything at those paths that is
-# not the installer's is reported and left. Run with --help for the command line.
+# profile file, but not Neovide. Shows the list and asks first. Anything at those
+# paths that is not the installer's is reported and left. Run with --help for the
+# command line.
 set -euo pipefail
 
 DOTFILES_COMMAND=uninstall
@@ -30,6 +31,7 @@ dotfiles_usage() {
     'Lists what install.sh put on this machine, asks, and removes it. With no' \
     "SETTING, removes everything and then $PROFILE_FILE; with SETTINGs, only those." \
     'Anything that is not the work of install.sh and this clone is left and reported.' \
+    'Neovide.app and its config are always left.' \
     '' \
     '  -n, --dry-run  only print the list, even with --force' \
     '  -f, --force    do not ask' \
@@ -183,6 +185,15 @@ dotfiles_plan_nvim_data() {
   done
 }
 
+# Neovide and its config always stay: other accounts may use the app, and nothing
+# shows who installed it.
+dotfiles_plan_neovide() {
+  local reason='install.sh may not have put it there; delete it yourself if nobody needs it'
+  dotfiles_leave "${APPLICATIONS_DIR}/Neovide.app" "shared by the accounts of this Mac, and $reason"
+  dotfiles_leave "${USER_APPLICATIONS_DIR}/Neovide.app" "$reason"
+  dotfiles_leave "$NEOVIDE_CONFIG" 'the config of Neovide, which is left too'
+}
+
 # Prints LEFT, then REMOVE.
 dotfiles_show_plan() {
   local item kind path
@@ -280,6 +291,9 @@ main() {
     # The reason next to each path left says what is wrong with the file.
     profile="$(dotfiles_read_profile_file 2>/dev/null)" || profile=''
     dotfiles_plan_nvim_data "$os" "$profile"
+  fi
+  if [[ "$os" == darwin ]] && dotfiles_has_word "$settings" neovide; then
+    dotfiles_plan_neovide
   fi
   # Last: until all else is gone, a re-run needs it to know the plugins are ours.
   if [[ "${#names[@]}" -eq 0 ]]; then

@@ -9,7 +9,7 @@
 | 文書 | パス |
 |------|------|
 | [testing.md](docs/contracts/testing.md) | `scripts/check`、`tests/`、`.github/workflows/`。ほかのパスの挙動を変えるときは、その道具の確かめ方（手で確かめる項目を含む）をここで探す |
-| [installer.md](docs/contracts/installer.md) | `install.sh`、`uninstall.sh`、`install-layout.sh`、`install-pins.env`、`Install-Dotfiles.ps1`。道具ごとの処理を触るときは、その道具の文書も読む |
+| [installer.md](docs/contracts/installer.md) | `install.sh`、`uninstall.sh`、`install-layout.sh`、`install-neovide.sh`、`install-pins.env`、`Install-Dotfiles.ps1`。道具ごとの処理を触るときは、その道具の文書も読む |
 | [neovim.md](docs/contracts/neovim.md) | `nvim/`、`.gitconfig`（`core.editor`）、`Install-Dotfiles.ps1`、`.zshrc` と `.bashrc-darwin`（`LC_HAS_NERD_FONT`） |
 | [neovide.md](docs/contracts/neovide.md) | `install-neovide.sh`、`nvim/neovide.vim` |
 | [tmux.md](docs/contracts/tmux.md) | `.tmux.conf`、`tmux/`、`.tmux-project-local.example` |

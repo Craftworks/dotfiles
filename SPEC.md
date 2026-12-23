@@ -4,7 +4,7 @@ Craftworks の個人用 dotfiles です。自分の Mac / Windows / Linux サー
 
 ## プロファイル
 
-インストーラは OS を自動で判定し、プロファイルだけを尋ねます。
+インストーラは OS を自動で判定し、プロファイルを尋ねます。macOS の `local` で Neovide がまだ無ければ、入れるかどうかも尋ねます。
 
 - **`portable`** — 借り物や一時的なマシン
 - **`local`** — 自分の常用機
@@ -32,13 +32,14 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 | `tmux` | `.tmux.conf`。Linux では tmux 本体も。`local` では `tmux-project` も | `local`、`server` |
 | `lazygit` | lazygit 本体（バージョン固定）とその設定（更新を確かめず、編集のキーで Neovim を開く） | `local`、`server` |
 | `git` | `.gitconfig`（エディタは `vi`。名前とメールアドレスは含みません） | `local` |
+| `neovide` | Neovide（バージョン固定。既にあればそのまま）と、このリポジトリの Neovim を使う設定。尋ねずに入れます | `local`（macOS だけ） |
 
 ## アンインストール
 
 macOS / Linux では、`uninstall.sh` がインストーラの入れたものを消します。消すものと残すものの一覧を出し、確認してから消します。セッティングを名前で指定すれば、その分だけを消します。bash と zsh が共用する `.git-files.sh` は、もう一方が入っていれば残します。
 
 - 消すもの: 設定ファイルのリンク、取ってきた Neovim / tmux / lazygit（前のバージョンも）とそのリンク、プラグイン（中で加えた変更も）、Nerd Font、保存したプロファイル（名前を指定したときは残します）。
-- 残すもの: 自分で置いたファイルや、ほかを指すリンク、マシン固有の上書き、Neovim の履歴、Homebrew で入れたもの、Neovide、clone したこのリポジトリ。
+- 残すもの: 自分で置いたファイルや、ほかを指すリンク、マシン固有の上書き、Neovim の履歴、Homebrew で入れたもの、Neovide とその設定、clone したこのリポジトリ。
 - プロファイルが `portable` のときや、保存されていないときは、プラグインとフォントも残します。
 
 Windows は未実装です。
@@ -63,7 +64,7 @@ macOS の `local` では、アイコン入りのフォント MesloLGS Nerd Font 
 
 どの OS でも `vi` でこの Neovim が起動します。Windows では PowerShell だけです。
 
-GUI の Neovide は、macOS / Windows の `local` でインストール時に希望した場合だけ入ります。インストーラはまだ希望を尋ねません（[#6](https://github.com/Craftworks/dotfiles/issues/6)）。macOS では、`install-neovide.sh` で入れた Neovide は Finder から開いてもこのリポジトリの Neovim を使います。
+GUI の Neovide は、macOS / Windows の `local` でインストール時に希望した場合だけ入ります。Windows のインストーラはまだ希望を尋ねません（[#138](https://github.com/Craftworks/dotfiles/issues/138)）。macOS では、`/Applications`（書き込めなければ `~/Applications`）に入り、Finder から開いてもこのリポジトリの Neovim を使います。Neovide が既にあれば、置き換えません。0.16.0 より古ければ、更新のしかたを表示します。
 
 Neovide では、マウスを Neovim が受け取り（スクロールでき、ドラッグは Select モードになります）、アニメーションを切ります。フォントは MesloLGS Nerd Font Mono（無ければ Menlo）です。プラグインが入っていれば、IME で変換中の文字をカーソル位置に表示します。タブを開く、閉じる、保存、コピー、貼り付けには、macOS では ⌘、それ以外では主に Ctrl を使うキーを割り当てます。macOS では、⌘=（⌘+、⌘;）で表示を拡大、⌘- で縮小し、⌘0 で元の大きさに戻します。
 

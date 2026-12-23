@@ -61,8 +61,7 @@ assert_pinned_lazygit() {
 @test "lazygit links its config under XDG_CONFIG_HOME when that is set, as lazygit reads it" {
   fake_lazygit_release darwin_arm64
 
-  run env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" XDG_CONFIG_HOME="$TEST_HOME/xdg" \
-    PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" lazygit </dev/null
+  run in_test_home XDG_CONFIG_HOME="$TEST_HOME/xdg" "$REPO/install.sh" lazygit </dev/null
 
   [ "$status" -eq 0 ]
   assert_pinned_lazygit darwin_arm64 xdg/lazygit/config.yml

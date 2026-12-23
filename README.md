@@ -23,7 +23,7 @@ Windows（PowerShell。bash は不要）:
 powershell -ExecutionPolicy Bypass -File .\Install-Dotfiles.ps1
 ```
 
-OS は自動で判定されるので、対話で選ぶのはプロファイル（`portable` / `local` / `server`）だけです。各プロファイルで何が入るかは SPEC の「プロファイル一覧」を見てください。
+OS は自動で判定されるので、対話で選ぶのはプロファイル（`portable` / `local` / `server`）です。macOS の `local` で Neovide がまだ無ければ、入れるかどうかも尋ねます（既定は「入れない」。後から `./install.sh neovide` で入れられます）。各プロファイルで何が入るかは SPEC の「プロファイル一覧」を見てください。
 
 プロファイルを変えるときは、インストーラを引数なしで再実行します。作成済みのリンクやダウンロード済みのものは「既に正しい」と表示され、そのまま使われます。
 
