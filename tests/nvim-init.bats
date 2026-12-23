@@ -1,7 +1,8 @@
 #!/usr/bin/env bats
 # Loads the whole nvim/init.vim with profile local in a real Vim and a real
 # Neovim, the ones on the developer's PATH (each test is skipped without its
-# editor), with a stand-in for vim-plug and one for all the plugins.
+# editor), with a stand-in for vim-plug and one for all the plugins. That every
+# plugin is pinned is read from the file, so no editor is needed for it.
 
 setup() {
   load helpers
@@ -77,4 +78,16 @@ VIM
 
   [ "$output" = "$TEST_HOME/.config/nvim/snippets" ]
   [ ! -e "$TEST_HOME/.config/nvim/snippets" ]
+}
+
+@test "every plugin is pinned to a full commit hash" {
+  local plugs unpinned
+  plugs="$(grep -E '^[^"]*\<Plug[[:space:]]' "$REPO/nvim/init.vim")"
+
+  unpinned="$(grep -vE "'commit': '[0-9a-f]{40}'" <<<"$plugs")" || true
+
+  [ -z "$unpinned" ] || {
+    printf 'Plug lines without a 40-digit commit:\n%s\n' "$unpinned" >&2
+    return 1
+  }
 }
