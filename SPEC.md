@@ -15,7 +15,7 @@ Craftworks の個人用 dotfiles です。自分の Mac / Windows / Linux サー
 | プロファイル | Linux | macOS | Windows |
 |--------------|-------|-------|---------|
 | `portable` | 最小限の shell 設定（bash / zsh）、Neovim（プラグインなし） | 同左 | PowerShell profile、Neovim（プラグインなし） |
-| `local` | shell 設定（bash / zsh）、tmux、lazygit、Neovim + プラグイン | shell 設定（bash / zsh。brew / muse / Claude 関連を含む）、tmux、lazygit、Neovim + プラグイン、Nerd Font、Neovide（任意） | PowerShell profile、git、Neovim + プラグイン |
+| `local` | shell 設定（bash / zsh）、git、tmux、lazygit、Neovim + プラグイン | shell 設定（bash / zsh。brew / muse / Claude 関連を含む）、git、tmux、lazygit、Neovim + プラグイン、Nerd Font、Neovide（任意） | PowerShell profile、git、Neovim + プラグイン |
 | `server` | tmux、lazygit、最小限の bash、Neovim + プラグイン | 選べません | 選べません |
 
 選んだプロファイルは `~/.dotfiles-profile` に保存され、Neovim の設定もこれを読みます。
@@ -31,7 +31,7 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 | `nvim` | Neovim、`nvim` / `vi` コマンド、`init.vim`。`portable` 以外ではプラグインも。macOS の `local` では Nerd Font も | すべて |
 | `tmux` | `.tmux.conf`。Linux では tmux 本体も。`local` では `tmux-project` も | `local`、`server` |
 | `lazygit` | lazygit 本体（バージョン固定）とその設定（更新を確かめず、編集のキーで Neovim を開く） | `local`、`server` |
-| `git` | `.gitconfig` | `local` |
+| `git` | `.gitconfig`（名前とメールアドレスは含みません） | `local` |
 
 ## アンインストール
 
@@ -49,7 +49,7 @@ Windows は未実装です。
 - **macOS / Linux の zsh**（`portable` / `local`）: `.zshenv`、`.zprofile`、`.zshrc`、`.lscolors` が入ります。`ll` / `la` / `lh` などのエイリアス、ディレクトリ名と git のブランチを色分けしたプロンプト、nord 配色の ls の色（macOS では `gls` があるときだけ。リンク切れは赤く点滅）、補完、履歴を設定します。
 - **Windows**: PowerShell。インストーラが `powershell/profile.ps1` を読み込む 1 行を PowerShell の profile に追記します。実行ポリシーで読めない場合は、ポリシーを変えずに解除コマンドを表示します。
 
-マシン固有の設定は、git で追跡しない `*-local`（zsh は `~/.zshenv-local` と `~/.zshrc-local`）や `powershell/profile.local.ps1` に書きます。
+マシン固有の設定は、git で追跡しない `*-local`（bash は `~/.bashrc-local`、zsh は `~/.zshenv-local` と `~/.zshrc-local`）や `powershell/profile.local.ps1` に書きます。
 
 ## エディタ
 

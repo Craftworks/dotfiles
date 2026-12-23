@@ -20,6 +20,7 @@
 
 - リポ内に symlink を置かない。ホームからリポ内ファイルへのリンクはインストーラが作る。
 - `.gitignore` はこのリポ専用で、`~/.gitignore` にリンクしない。
+- `.gitconfig` に名前とメールアドレス（`user.name`、`user.email`）を書かない。`local` の全アカウントが同じファイルを使うので、アカウントごとに git のユーザー別ファイル `~/.config/git/config` に書く（コマンドは [README.md](README.md)）。`~/.gitconfig` はリポ内へのリンクなので、`git config --global` での設定は案内しない。
 - マシン固有の上書きは gitignore 済みの `*-local` と `powershell/profile.local.ps1`。
 - スクリプトは、確かめられなかったこと（読めない、コマンドが失敗した）を失敗として扱い、「確かめた結果、違った」と区別する。警告だけで続けるのは、契約（この文書と `docs/contracts/`）がそう決めたものに限る。
 
