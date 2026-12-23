@@ -954,10 +954,10 @@ main() {
       dotfiles_msg "dotfiles install: stopped at step 3/5 ($(( $(date +%s) - start_ts ))s); not done: $not_done. Neovim items reported above as created / already correct / downloaded are kept and reused on re-run"
       exit 1
     fi
+    dotfiles_msg "dotfiles install: step 3/5 ensure Neovim — done ($(( $(date +%s) - start_ts ))s)"
   else
     dotfiles_msg 'dotfiles install: step 3/5 ensure Neovim — skipped (non-Unix OS)'
   fi
-  dotfiles_msg "dotfiles install: step 3/5 ensure Neovim — done ($(( $(date +%s) - start_ts ))s)"
 
   start_ts=$(date +%s)
   dotfiles_msg 'dotfiles install: step 4/5 write profile and symlink dotfiles — starting'
@@ -975,7 +975,11 @@ main() {
   else
     dotfiles_msg 'dotfiles install: symlinks skipped (non-Unix OS)'
   fi
-  dotfiles_msg "dotfiles install: step 4/5 write profile and symlink dotfiles — done ($(( $(date +%s) - start_ts ))s)"
+  if [[ "$ask" -eq 0 && "$os" == windows ]]; then
+    dotfiles_msg 'dotfiles install: step 4/5 write profile and symlink dotfiles — skipped (both parts skipped above)'
+  else
+    dotfiles_msg "dotfiles install: step 4/5 write profile and symlink dotfiles — done ($(( $(date +%s) - start_ts ))s)"
+  fi
 
   start_ts=$(date +%s)
   dotfiles_msg 'dotfiles install: step 5/5 vim-plug and Neovim plugins — starting'
@@ -986,10 +990,10 @@ main() {
       dotfiles_msg "dotfiles install: stopped at step 5/5 ($(( $(date +%s) - start_ts ))s); $PROFILE_FILE and symlinks are already in place — fix the error above and re-run"
       exit 1
     fi
+    dotfiles_msg "dotfiles install: step 5/5 vim-plug and Neovim plugins — done ($(( $(date +%s) - start_ts ))s)"
   else
     dotfiles_msg 'dotfiles install: step 5/5 vim-plug — skipped (non-Unix OS)'
   fi
-  dotfiles_msg "dotfiles install: step 5/5 vim-plug and Neovim plugins — done ($(( $(date +%s) - start_ts ))s)"
   # Part of the nvim setting: the explorer's icons need it.
   if dotfiles_profile_has_font "$profile" "$os" && dotfiles_has_word "$settings" nvim; then
     if ! dotfiles_ensure_font; then
