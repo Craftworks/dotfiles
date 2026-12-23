@@ -92,7 +92,8 @@ prompt_of_bash() {
 # in_bash <option> <command> — runs the command in an interactive bash started
 # with that option (-i, or -il for a login shell) on the linked bash settings.
 in_bash() {
-  env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin "$(command -v bash)" "$1" -c "$2" </dev/null
+  time_limited env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin \
+    "$(command -v bash)" "$1" -c "$2" </dev/null
 }
 
 @test ".bashrc-local overrides a variable, an alias and the prompt" {
@@ -124,7 +125,8 @@ EOF
   for os in Darwin Linux; do
     fake_os "$os"
     rm -f "$TEST_HOME/reads"
-    env -i HOME="$TEST_HOME" PATH="$FAKE_BIN:/usr/bin:/bin" "$(command -v bash)" -ic true </dev/null
+    time_limited env -i HOME="$TEST_HOME" PATH="$FAKE_BIN:/usr/bin:/bin" \
+      "$(command -v bash)" -ic true </dev/null
     diff <(echo read) "$TEST_HOME/reads"
   done
 }
