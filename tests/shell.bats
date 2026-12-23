@@ -540,15 +540,13 @@ assert_no_zsh_error() {
 }
 
 @test "zsh without git shows no branch and no error" {
-  local tool
   link_zsh_settings
   enter_git_repository
   # The system's commands without git.
   TEST_PATH="$BATS_TEST_TMPDIR/no-git"
   mkdir "$TEST_PATH"
-  for tool in /usr/bin/* /bin/*; do
-    [ "${tool##*/}" = git ] || ln -sf "$tool" "$TEST_PATH/${tool##*/}"
-  done
+  ln -sf /usr/bin/* /bin/* "$TEST_PATH"
+  rm "$TEST_PATH/git"
   # .zshenv adds Homebrew, which may have a git.
   echo "path=('$FAKE_BIN' '$TEST_PATH')" >"$TEST_HOME/.zshenv-local"
 
