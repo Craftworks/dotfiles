@@ -40,6 +40,7 @@ PORTABLE_DARWIN_DOTFILES='.bash_aliases
 .bash_profile
 .bashrc
 .bashrc-darwin
+.git-files.sh
 .lscolors
 .zprofile
 .zshenv
@@ -50,6 +51,7 @@ PORTABLE_LINUX_DOTFILES='.bash_aliases
 .bash_profile
 .bashrc
 .bashrc-linux
+.git-files.sh
 .lscolors
 .zprofile
 .zshenv
@@ -249,7 +251,7 @@ assert_portable_install() {
   run install_named zsh
 
   [ "$status" -eq 0 ]
-  diff <(printf '%s\n' .lscolors .zprofile .zshenv .zshrc) <(home_links)
+  diff <(printf '%s\n' .git-files.sh .lscolors .zprofile .zshenv .zshrc) <(home_links)
   diff <(echo portable) "$PROFILE"
   assert_output_contains 'installed settings: zsh'
   assert_output_contains 'ensure Neovim — skipped (nvim not named)'
@@ -312,7 +314,7 @@ assert_portable_install() {
 
   [ "$status" -eq 0 ]
   assert_output_contains 'installed settings: zsh nvim'
-  diff <(printf '%s\n' .config/nvim/init.vim .local/bin/nvim .local/bin/vi .lscolors .zprofile .zshenv .zshrc) <(home_links)
+  diff <(printf '%s\n' .config/nvim/init.vim .git-files.sh .local/bin/nvim .local/bin/vi .lscolors .zprofile .zshenv .zshrc) <(home_links)
 }
 
 @test "nvim on portable installs Neovim and init.vim without plugins" {
@@ -335,7 +337,7 @@ assert_portable_install() {
   assert_output_contains 'installed settings: bash git'
   assert_output_contains 'vim-plug and Neovim plugins — skipped (nvim not named)'
   diff <(printf '%s\n' .bash_aliases .bash_aliases-darwin .bash_profile .bashrc .bashrc-darwin \
-    .gitconfig) <(home_links)
+    .git-files.sh .gitconfig) <(home_links)
 }
 
 @test "screen is rejected as an unknown setting" {
@@ -405,7 +407,7 @@ assert_portable_install() {
   [ "$status" -eq 0 ]
   assert_output_contains 'Select profile:'
   assert_output_contains 'installed settings: zsh'
-  diff <(printf '%s\n' .lscolors .zprofile .zshenv .zshrc) <(home_links)
+  diff <(printf '%s\n' .git-files.sh .lscolors .zprofile .zshenv .zshrc) <(home_links)
   diff <(echo portable) "$PROFILE"
 }
 
@@ -539,7 +541,7 @@ assert_portable_install() {
   run install_named zsh
 
   [ "$status" -eq 0 ]
-  diff <(printf '%s\n' .lscolors .zprofile .zshenv .zshrc) <(home_links)
+  diff <(printf '%s\n' .git-files.sh .lscolors .zprofile .zshenv .zshrc) <(home_links)
   diff <(echo 'my own bashrc') "$TEST_HOME/.bashrc"
 }
 
@@ -865,7 +867,7 @@ assert_no_font_step() {
 # linked.
 assert_local_links_without_tmux_binary() {
   diff <(printf '%s\n' .bash_aliases .bash_aliases-darwin .bash_profile .bashrc .bashrc-darwin \
-    .gitconfig .local/bin/tmux-project .lscolors .tmux.conf \
+    .git-files.sh .gitconfig .local/bin/tmux-project .lscolors .tmux.conf \
     .zprofile .zshenv .zshrc) <(home_links)
 }
 
@@ -1107,9 +1109,9 @@ fake_server_releases() {
 assert_server_install() {
   local rel
   diff <(printf '%s\n' .bash_aliases .bash_aliases-linux .bash_profile .bashrc .bashrc-linux \
-    .config/lazygit/config.yml .config/nvim/init.vim .local/bin/lazygit .local/bin/nvim \
+    .config/lazygit/config.yml .config/nvim/init.vim .git-files.sh .local/bin/lazygit .local/bin/nvim \
     .local/bin/tmux .local/bin/vi .tmux.conf) <(home_links)
-  for rel in .bash_aliases .bash_aliases-linux .bash_profile .bashrc .bashrc-linux .tmux.conf; do
+  for rel in .bash_aliases .bash_aliases-linux .bash_profile .bashrc .bashrc-linux .git-files.sh .tmux.conf; do
     [ "$(readlink "$TEST_HOME/$rel")" = "$REPO/$rel" ]
   done
   [ "$(readlink "$TEST_HOME/.config/lazygit/config.yml")" = "$REPO/lazygit/config.yml" ]

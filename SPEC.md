@@ -26,8 +26,8 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 
 | セッティング | 中身 | プロファイル |
 |--------------|------|--------------|
-| `bash` | bash の起動ファイルとエイリアス（OS 別を含む） | すべて |
-| `zsh` | `.zshenv` / `.zprofile` / `.zshrc` / `.lscolors` | `portable`、`local` |
+| `bash` | bash の起動ファイルとエイリアス（OS 別を含む）、`.git-files.sh` | すべて |
+| `zsh` | `.zshenv` / `.zprofile` / `.zshrc` / `.lscolors` / `.git-files.sh` | `portable`、`local` |
 | `nvim` | Neovim、`nvim` / `vi` コマンド、`init.vim`。`portable` 以外ではプラグインも。macOS の `local` では Nerd Font も | すべて |
 | `tmux` | `.tmux.conf`。Linux では tmux 本体も。`local` では `tmux-project` も | `local`、`server` |
 | `lazygit` | lazygit 本体（バージョン固定）とその設定（更新を確かめず、編集のキーで Neovim を開く） | `local`、`server` |
@@ -35,7 +35,7 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 
 ## アンインストール
 
-macOS / Linux では、`uninstall.sh` がインストーラの入れたものを消します。消すものと残すものの一覧を出し、確認してから消します。セッティングを名前で指定すれば、その分だけを消します。
+macOS / Linux では、`uninstall.sh` がインストーラの入れたものを消します。消すものと残すものの一覧を出し、確認してから消します。セッティングを名前で指定すれば、その分だけを消します。bash と zsh が共用する `.git-files.sh` は、もう一方が入っていれば残します。
 
 - 消すもの: 設定ファイルのリンク、取ってきた Neovim / tmux / lazygit（前のバージョンも）とそのリンク、プラグイン（中で加えた変更も）、Nerd Font、保存したプロファイル（名前を指定したときは残します）。
 - 残すもの: 自分で置いたファイルや、ほかを指すリンク、マシン固有の上書き、Neovim の履歴、Homebrew で入れたもの、Neovide、clone したこのリポジトリ。
@@ -46,7 +46,7 @@ Windows は未実装です。
 ## シェル
 
 - **macOS / Linux**: bash。`.bashrc` と `.bash_aliases` が、OS に応じて `-darwin` / `-linux` の付いたファイルを読み込みます。git の補完と、プロンプトのブランチ表示には、インストール済みの git に付属するファイルを使います。ブランチの横には、未ステージ（`*`）とステージ済み（`+`）の変更、stash（`$`）、未追跡のファイル（`%`）、upstream との差（`<` 遅れ、`>` 先行、`<>` 分岐、`=` 同じ）も出ます。付属のファイルが見つからなければ、ログイン時に入れ方を表示します。
-- **macOS / Linux の zsh**（`portable` / `local`）: `.zshenv`、`.zprofile`、`.zshrc`、`.lscolors` が入ります。`ll` / `la` / `lh` などのエイリアス、ディレクトリ名と git のブランチを色分けしたプロンプト、nord 配色の ls の色（macOS では `gls` があるときだけ。リンク切れは赤く点滅）、補完、履歴を設定します。
+- **macOS / Linux の zsh**（`portable` / `local`）: `.zshenv`、`.zprofile`、`.zshrc`、`.lscolors` と、bash と共用の `.git-files.sh` が入ります。`ll` / `la` / `lh` などのエイリアス、ディレクトリ名と git のブランチを色分けしたプロンプト（ブランチの横に bash と同じ印。インストール済みの git に付属のファイルが無ければブランチだけ）、nord 配色の ls の色（macOS では `gls` があるときだけ。リンク切れは赤く点滅）、補完、履歴を設定します。
 - **Windows**: PowerShell。インストーラが `powershell/profile.ps1` を読み込む 1 行を PowerShell の profile に追記します。実行ポリシーで読めない場合は、ポリシーを変えずに解除コマンドを表示します。
 
 マシン固有の設定は、git で追跡しない `*-local`（bash は `~/.bashrc-local`、zsh は `~/.zshenv-local` と `~/.zshrc-local`）や `powershell/profile.local.ps1` に書きます。

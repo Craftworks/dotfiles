@@ -138,6 +138,34 @@ assert_unchanged() {
   diff <(echo portable) "$PROFILE"
 }
 
+@test "the file that bash and zsh share stays until the last of them is removed" {
+  local first last
+  for first in bash zsh; do
+    last=zsh
+    [ "$first" = bash ] || last=bash
+    install_all portable Darwin
+
+    run uninstall --force "$first"
+    [ "$status" -eq 0 ]
+    assert_output_contains "$TEST_HOME/.git-files.sh — the $last setting uses it too"
+    [ "$(readlink "$TEST_HOME/.git-files.sh")" = "$REPO/.git-files.sh" ]
+
+    run uninstall --force "$last"
+    [ "$status" -eq 0 ]
+    [ ! -L "$TEST_HOME/.git-files.sh" ]
+  done
+}
+
+@test "naming bash and zsh together removes the file they share" {
+  install_all portable Darwin
+
+  run uninstall --force zsh bash
+
+  [ "$status" -eq 0 ]
+  assert_output_lacks 'uses it too'
+  [ ! -L "$TEST_HOME/.git-files.sh" ]
+}
+
 @test "naming nvim removes Neovim, plugins and fonts, and nothing else" {
   install_all local Darwin
 
@@ -146,7 +174,7 @@ assert_unchanged() {
   [ "$status" -eq 0 ]
   assert_output_lacks 'will be left'
   diff <(printf '%s\n' .bash_aliases .bash_aliases-darwin .bash_profile .bashrc .bashrc-darwin \
-    .dotfiles-profile .gitconfig .local/bin/lazygit \
+    .dotfiles-profile .git-files.sh .gitconfig .local/bin/lazygit \
     .local/bin/tmux-project ".local/lazygit/$(pin LAZYGIT_VERSION)/lazygit" \
     ".local/lazygit/$(pin LAZYGIT_VERSION)/share/doc" .lscolors .tmux.conf .zprofile .zshenv .zshrc \
     'Library/Application Support/lazygit/config.yml' | LC_ALL=C sort) <(home_files)
@@ -169,7 +197,7 @@ assert_unchanged() {
   run uninstall --force bash tmux git
 
   [ "$status" -eq 0 ]
-  diff <(printf '%s\n' .config/lazygit/config.yml .config/nvim/init.vim .local/bin/lazygit \
+  diff <(printf '%s\n' .config/lazygit/config.yml .config/nvim/init.vim .git-files.sh .local/bin/lazygit \
     .local/bin/nvim .local/bin/vi .lscolors .zprofile .zshenv .zshrc) <(home_links)
 }
 

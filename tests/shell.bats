@@ -54,7 +54,7 @@ nerd_font_after() {
 link_bash_settings() {
   local f
   for f in "$REPO"/.bash_profile "$REPO"/.bashrc "$REPO"/.bashrc-* \
-    "$REPO"/.bash_aliases "$REPO"/.bash_aliases-*; do
+    "$REPO"/.bash_aliases "$REPO"/.bash_aliases-* "$REPO"/.git-files.sh; do
     ln -s "$f" "$TEST_HOME/$(basename "$f")"
   done
 }
@@ -282,6 +282,7 @@ share/bash-completion/completions/git share/git-core/git-prompt.sh
 share/bash-completion/completions/git share/git-core/contrib/completion/git-prompt.sh
 share/bash-completion/completions/git share/git/git-prompt.sh
 share/bash-completion/completions/git libexec/git-core/git-sh-prompt
+share/git-core/git-completion.bash etc/bash_completion.d/git-prompt.sh
 EOF
 }
 
@@ -428,6 +429,188 @@ set_up_missing_git_files() {
 
   assert_output_lacks '[WARN] git'
   [ ! -e "$GIT_RAN" ]
+}
+
+# link_zsh_settings — links the zsh settings into the throwaway HOME. Skips the
+# test without a zsh.
+link_zsh_settings() {
+  local f
+  command -v zsh >/dev/null || skip 'no zsh'
+  for f in .zshenv .zprofile .zshrc .lscolors .git-files.sh; do
+    ln -s "$REPO/$f" "$TEST_HOME/$f"
+  done
+}
+
+# prompt_of_zsh [<line typed>...] — runs an interactive zsh on the settings in
+# TEST_HOME, types the lines and exit, and prints the prompts it shows plus any
+# errors, with escape sequences as they are. PATH has the fake commands and what
+# TEST_PATH holds, by default the system's directories.
+prompt_of_zsh() {
+  printf '%s\n' "$@" exit |
+    time_limited env -i HOME="$TEST_HOME" PATH="$FAKE_BIN:${TEST_PATH:-/usr/bin:/bin}" \
+      TERM=xterm-256color "$(command -v zsh)" -i 2>&1
+}
+
+# assert_no_zsh_error — zsh reports errors as "zsh: ..." or "<file>:<line>: ...".
+assert_no_zsh_error() {
+  assert_output_lacks 'zsh:'
+  assert_output_lacks 'command not found'
+  assert_output_lacks 'no such file'
+  assert_output_lacks "$TEST_HOME/."
+}
+
+@test "the zsh prompt marks changed, staged and untracked files" {
+  link_zsh_settings
+  fake_git_with_real_prompt
+  enter_git_repository
+  add_changes
+
+  run prompt_of_zsh
+
+  [ "$status" -eq 0 ]
+  assert_no_zsh_error
+  assert_output_contains '(trunk *+%)'
+}
+
+@test "the zsh prompt shows a branch name with prompt escapes and a command as it is" {
+  link_zsh_settings
+  fake_git_with_real_prompt
+  enter_git_repository
+  git checkout -q -b 'x%F{red}$(id)y'
+  add_changes
+
+  run prompt_of_zsh
+
+  assert_no_zsh_error
+  assert_output_contains '(x%F{red}$(id)y *+%)'
+}
+
+@test ".zshrc-local can turn off a mark of the zsh prompt" {
+  link_zsh_settings
+  fake_git_with_real_prompt
+  enter_git_repository
+  add_changes
+  echo 'GIT_PS1_SHOWUNTRACKEDFILES=' >"$TEST_HOME/.zshrc-local"
+
+  run prompt_of_zsh
+
+  assert_output_contains '(trunk *+)'
+}
+
+@test "zsh finds the prompt file of Homebrew's git" {
+  link_zsh_settings
+  fake_git_files '' etc/bash_completion.d/git-prompt.sh
+
+  run prompt_of_zsh
+
+  assert_no_zsh_error
+  assert_output_contains '(installed)'
+}
+
+@test "zsh keeps a __git_ps1 that is already defined" {
+  link_zsh_settings
+  fake_git_files '' share/git-core/git-prompt.sh
+  echo "__git_ps1() { printf ' (mine)'; }" >"$TEST_HOME/.zshenv-local"
+
+  run prompt_of_zsh
+
+  assert_output_contains '(mine)'
+  assert_output_lacks '(installed)'
+}
+
+@test "zsh looks for git's prompt file once, not at each prompt" {
+  link_zsh_settings
+  fake_git "echo x >>'$TEST_HOME/searches'"
+
+  run prompt_of_zsh true true
+
+  diff <(echo x) "$TEST_HOME/searches"
+}
+
+@test "zsh with a git that has no prompt file shows the branch without marks" {
+  link_zsh_settings
+  fake_git_files '' ''
+  enter_git_repository
+  add_changes
+
+  run prompt_of_zsh
+
+  assert_no_zsh_error
+  assert_output_contains '(trunk)'
+}
+
+@test "zsh without git shows no branch and no error" {
+  local tool
+  link_zsh_settings
+  enter_git_repository
+  # The system's commands without git.
+  TEST_PATH="$BATS_TEST_TMPDIR/no-git"
+  mkdir "$TEST_PATH"
+  for tool in /usr/bin/* /bin/*; do
+    [ "${tool##*/}" = git ] || ln -sf "$tool" "$TEST_PATH/${tool##*/}"
+  done
+  # .zshenv adds Homebrew, which may have a git.
+  echo "path=('$FAKE_BIN' '$TEST_PATH')" >"$TEST_HOME/.zshenv-local"
+
+  run prompt_of_zsh
+
+  [ "$status" -eq 0 ]
+  assert_no_zsh_error
+  assert_output_lacks trunk
+  assert_output_contains work
+}
+
+@test "zsh does not run the git stub of a Mac without the Command Line Tools" {
+  stub_git_without_tools
+  link_zsh_settings
+  enter_git_repository
+  echo "path=('$FAKE_BIN' /usr/bin /bin); export DEVELOPER_DIR='$DEVELOPER_TOOLS'" \
+    >"$TEST_HOME/.zshenv-local"
+
+  run prompt_of_zsh true
+
+  assert_no_zsh_error
+  assert_output_lacks trunk
+  [ ! -e "$GIT_RAN" ]
+
+  # The fake does notice a stub that runs.
+  fake_command xcode-select 'exit 0'
+  run prompt_of_zsh true
+  [ -e "$GIT_RAN" ]
+}
+
+@test "the zsh prompt has a red % only after a failing command" {
+  local red=$'\e[31m%'
+  link_zsh_settings
+  fake_git_files '' share/git-core/git-prompt.sh
+
+  run prompt_of_zsh true
+  assert_output_contains '(installed)'
+  assert_output_lacks "$red"
+
+  run prompt_of_zsh false
+  assert_output_contains '(installed)'
+  assert_output_contains "$red"
+}
+
+@test "bash and zsh start without an error when .git-files.sh is not linked" {
+  isolate_bash_from_system_git
+  fake_git_files '' share/git-core/git-prompt.sh
+  enter_git_repository
+  rm "$TEST_HOME/.git-files.sh"
+
+  assert_git_files none ''
+  run on_terminal "'$(command -v bash)' -l -i"
+  assert_output_lacks 'command not found'
+  assert_output_lacks 'No such file'
+  assert_output_lacks '[WARN] git'
+
+  link_zsh_settings
+  rm "$TEST_HOME/.git-files.sh"
+  run prompt_of_zsh
+  [ "$status" -eq 0 ]
+  assert_no_zsh_error
+  assert_output_contains '(trunk)'
 }
 
 # skip_unless_homebrew_can_be_hidden — for the tests that call without_homebrew.
