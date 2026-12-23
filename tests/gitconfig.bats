@@ -20,10 +20,10 @@ setup() {
   mkdir "$home"
   ln -s "$REPO/.gitconfig" "$home/.gitconfig"
 
-  # Git's own default may be vi too. VISUAL and EDITOR come before the default
-  # and after core.editor, so without the setting git answers with them.
-  run env -i HOME="$home" PATH="$PATH" GIT_CONFIG_NOSYSTEM=1 TERM=xterm \
-    VISUAL=not-the-setting EDITOR=not-the-setting git -C "$home" var GIT_EDITOR
+  # Git's own default may be vi too. EDITOR comes before the default and after
+  # core.editor, so without the setting git answers with it.
+  run env -i HOME="$home" PATH=/usr/bin:/bin GIT_CONFIG_NOSYSTEM=1 \
+    EDITOR=not-the-setting git -C "$home" var GIT_EDITOR
 
   [ "$status" -eq 0 ]
   [ "$output" = vi ]
