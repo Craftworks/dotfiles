@@ -17,7 +17,7 @@
 - タブ行（`nvim/tabline.lua`）は、本物の Neovim（無ければ skip）でプラグインなしに読み込み、ツリーの代わりのウィンドウを開いて、画面に描かれた行で確かめる（`tests/nvim-tabline.bats`）。ツリーが無いときはタブの数と画面の幅を変えながら、既定のタブ行と 1 マスずつ比べる。本物のツリー、Neogit、配色、Neovide でのタブ行は、`tabline.lua` かピンを変えるたびに目で確かめる。
 - ファイルツリーの挙動（`nvim/tree.lua`）も、ピンした Neovim とプラグインが要るので手で確かめる。
 - mini.diff と Neogit のキー（`nvim/git.lua`。`<Space>d`、`<Space>g`、mini.diff の既定のキー）も同じ理由で、ピンを変えるたびに手で確かめる。
-- シェルの起動ファイルが決める環境変数と bash のプロンプトは、一時の `HOME` を相手に読み込ませて確かめる（`tests/shell.bats`）。
+- シェルの起動ファイルが決める環境変数、bash のエイリアスとプロンプト、`~/.bashrc-local` による上書きは、一時の `HOME` を相手に読み込ませて確かめる（`tests/shell.bats`）。
 - Homebrew の無い Mac での bash と zsh の起動は、`install.sh` で `local` のとおりにリンクした一時の `HOME` と、`sandbox-exec` で `/opt/homebrew` と `/etc/paths.d`（Homebrew のインストーラが `PATH` の設定を置く）を隠した本物のログインシェルで確かめる（`tests/shell.bats`）。bash はプロンプトが出て、Homebrew についての表示が未インストールの警告だけであること、zsh はエラーが出ず、`PATH` に `/opt/homebrew` の下が無いこと。サンドボックスの中から Homebrew が見えれば失敗する。macOS 以外、`sandbox-exec` が無いとき、`/usr/local` に Homebrew（Intel）があるときは skip する。
 - `.gitconfig` に名前とメールアドレスが無いことは、本物の `git config` で読んで確かめる（`tests/gitconfig.bats`）。README の設定コマンドは、変えるたびに、`.gitconfig` をリンクした一時の `HOME` で手で確かめる。
 - `install-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
