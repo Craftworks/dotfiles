@@ -20,8 +20,9 @@ _dotfiles_has_git() {
     local git
     # The program, whatever alias or function has its name.
     git="$(unalias git 2>/dev/null; unset -f git 2>/dev/null; command -v git)" || return 1
-    case "$OSTYPE:$git" in
-        darwin*:/usr/bin/git) xcode-select -p >/dev/null 2>&1 ;;
+    case "$OSTYPE" in
+        # -ef: the same file, however PATH spells it.
+        darwin*) [ ! "$git" -ef /usr/bin/git ] || xcode-select -p >/dev/null 2>&1 ;;
     esac
 }
 

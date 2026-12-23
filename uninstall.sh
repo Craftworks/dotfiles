@@ -71,10 +71,10 @@ dotfiles_every_link() {
   done | awk '!seen[$0]++'
 }
 
-# dotfiles_link_user <home path> <os> <settings> — prints a setting that is not
+# dotfiles_other_setting_using <home path> <os> <settings> — prints a setting that is not
 # one of these, needs the link at that path too, and is installed: another of its
 # links is in place. Prints nothing when there is none.
-dotfiles_link_user() {
+dotfiles_other_setting_using() {
   local other home rel needs installed
   for other in $ALL_SETTINGS; do
     ! dotfiles_has_word "$3" "$other" || continue
@@ -93,17 +93,18 @@ dotfiles_link_user() {
   done
 }
 
-# dotfiles_plan_home_links <os> <settings>
+# dotfiles_plan_home_links <os> <settings> — our links of these settings, except
+# one that another installed setting still needs.
 dotfiles_plan_home_links() {
-  local home rel user
+  local home rel other
   while IFS=$'\t' read -r _ home rel; do
     if ! dotfiles_link_is_to "$home" "${DOTFILES_ROOT}/${rel}"; then
       dotfiles_leave_other "$home" "a link to ${DOTFILES_ROOT}/${rel}"
       continue
     fi
-    user="$(dotfiles_link_user "$home" "$1" "$2")"
-    if [[ -n "$user" ]]; then
-      dotfiles_leave "$home" "the $user setting uses it too"
+    other="$(dotfiles_other_setting_using "$home" "$1" "$2")"
+    if [[ -n "$other" ]]; then
+      dotfiles_leave "$home" "the $other setting uses it too"
     else
       REMOVE+=("link"$'\t'"$home")
     fi

@@ -564,7 +564,8 @@ assert_no_zsh_error() {
   stub_git_without_tools
   link_zsh_settings
   enter_git_repository
-  echo "path=('$FAKE_BIN' /usr/bin /bin); export DEVELOPER_DIR='$DEVELOPER_TOOLS'" \
+  # With the slash zsh finds /usr/bin//git, which is the stub all the same.
+  echo "path=('$FAKE_BIN' /usr/bin/ /bin); export DEVELOPER_DIR='$DEVELOPER_TOOLS'" \
     >"$TEST_HOME/.zshenv-local"
 
   run prompt_of_zsh true
