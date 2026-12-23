@@ -146,7 +146,7 @@ assert_unchanged() {
   [ "$status" -eq 0 ]
   assert_output_lacks 'will be left'
   diff <(printf '%s\n' .bash_aliases .bash_aliases-darwin .bash_profile .bashrc .bashrc-darwin \
-    .dotfiles-profile .git-completion.bash .git-prompt.sh .gitconfig .local/bin/lazygit \
+    .dotfiles-profile .gitconfig .local/bin/lazygit \
     .local/bin/tmux-project ".local/lazygit/$(pin LAZYGIT_VERSION)/lazygit" \
     ".local/lazygit/$(pin LAZYGIT_VERSION)/share/doc" .lscolors .tmux.conf .zprofile .zshenv .zshrc \
     'Library/Application Support/lazygit/config.yml' | LC_ALL=C sort) <(home_files)

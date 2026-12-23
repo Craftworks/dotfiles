@@ -23,12 +23,6 @@ then
   fi
 fi
 
-if [ -f "$HOMEBREW" ] && [ -f $(brew --prefix)/git ]; then
-    . $(brew --prefix git)/etc/bash_completion.d/git-completion.bash
-else
-    . $HOME/.git-completion.bash
-fi
-
 export LSCOLORS=gxfxcxdxbxegedabagacad
 
 PATH="/usr/local/bin:$PATH"

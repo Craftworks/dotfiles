@@ -183,9 +183,6 @@ dotfiles_plan_links() {
         elif [[ "$os" == darwin ]]; then
           files="$files .bashrc-darwin .bash_aliases-darwin"
         fi
-        if [[ "$profile" == local ]]; then
-          files="$files .git-prompt.sh .git-completion.bash"
-        fi
         ;;
       zsh) files='.zshenv .zprofile .zshrc .lscolors' ;;
       tmux)

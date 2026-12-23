@@ -335,7 +335,7 @@ assert_portable_install() {
   assert_output_contains 'installed settings: bash git'
   assert_output_contains 'vim-plug and Neovim plugins — skipped (nvim not named)'
   diff <(printf '%s\n' .bash_aliases .bash_aliases-darwin .bash_profile .bashrc .bashrc-darwin \
-    .git-completion.bash .git-prompt.sh .gitconfig) <(home_links)
+    .gitconfig) <(home_links)
 }
 
 @test "screen is rejected as an unknown setting" {
@@ -865,7 +865,7 @@ assert_no_font_step() {
 # linked.
 assert_local_links_without_tmux_binary() {
   diff <(printf '%s\n' .bash_aliases .bash_aliases-darwin .bash_profile .bashrc .bashrc-darwin \
-    .git-completion.bash .git-prompt.sh .gitconfig .local/bin/tmux-project .lscolors .tmux.conf \
+    .gitconfig .local/bin/tmux-project .lscolors .tmux.conf \
     .zprofile .zshenv .zshrc) <(home_links)
 }
 

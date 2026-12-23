@@ -38,7 +38,7 @@ dotfiles_nvim_asset_sha256() {
 
 dotfiles_setting_summary() {
   case "$1" in
-    bash) printf '%s\n' 'bash startup and alias files (local: also git prompt and completion)' ;;
+    bash) printf '%s\n' 'bash startup and alias files' ;;
     zsh) printf '%s\n' '.zshenv, .zprofile, .zshrc, .lscolors' ;;
     tmux) printf '%s\n' ".tmux.conf (macOS: checks for tmux $TMUX_MIN_MAJOR.$TMUX_MIN_MINOR or later; Linux: pinned tmux; local: tmux-project)" ;;
     lazygit) printf '%s\n' 'pinned lazygit and its config.yml (warns when git is older than 2.32)' ;;
