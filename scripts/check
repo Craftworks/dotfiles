@@ -61,7 +61,7 @@ failed=''
 printf 'check: shellcheck on %s files\n' "${#scripts[@]}"
 shellcheck -- "${scripts[@]}" || failed="$failed shellcheck"
 printf 'check: bats with %s jobs\n' "$jobs"
-bats --jobs "$jobs" tests || failed="$failed bats"
+bats --jobs "$jobs" --print-output-on-failure tests || failed="$failed bats"
 
 [ -z "$failed" ] || {
   printf 'check: failed:%s\n' "$failed" >&2
