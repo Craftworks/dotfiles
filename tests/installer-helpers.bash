@@ -1,7 +1,8 @@
 # shellcheck shell=bash
-# Shared by install.bats and uninstall.bats: the throwaway HOME, what the
-# installer finds in it and on PATH, and the assertions on its links. Load it,
-# and call setup_throwaway_home from setup. It brings helpers.bash with it.
+# Shared by the tests of install.sh (install.bats and install-*.bats) and by
+# uninstall.bats: the throwaway HOME, runs of the installer, what it finds in
+# HOME and on PATH, and the assertions on its links. Load it, and call
+# setup_throwaway_home from setup. It brings helpers.bash with it.
 
 load helpers
 
@@ -101,6 +102,13 @@ install_answering() {
     PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" <<<"$1"
 }
 
+# install_named <setting>... — a run that names settings; stdin is empty, so
+# any prompt would make it fail.
+install_named() {
+  env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" \
+    PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" "$@" </dev/null
+}
+
 # Every symlink in HOME, relative to it.
 home_links() {
   (cd "$TEST_HOME" && find . -type l | sed 's|^\./||' | LC_ALL=C sort)
@@ -158,6 +166,64 @@ place_font() {
 # fake_tmux <what tmux -V prints, or ''> — a tmux on PATH (macOS checks it).
 fake_tmux() {
   fake_command tmux "[ \"\$1\" = -V ] && [ -n '$1' ] && echo '$1'; exit 0"
+}
+
+# fake_release <directory> <part of URL> <pin key> — a download whose URL
+# contains that part gets an archive of the files in the directory, which
+# matches the pin. Sets ARCHIVE, the path of the archive.
+# shellcheck disable=SC2035 # the tests choose the names; none starts with -
+fake_release() {
+  ARCHIVE="$1.tar.gz"
+  (cd "$1" && tar -czf "$ARCHIVE" *)
+  serve "$2" "$ARCHIVE"
+  match_pin "$ARCHIVE" "$3"
+}
+
+# fake_tmux_release <pin suffix> — a Linux server where tmux is all there is to
+# download; the archive, like the real one, holds only the file tmux. Sets
+# RELEASE, the directory it is built from.
+# shellcheck disable=SC2034 # the tests read TMUX_DIR
+fake_tmux_release() {
+  TMUX_VERSION="$(pin TMUX_VERSION)"
+  TMUX_DIR="$TEST_HOME/.local/tmux/$TMUX_VERSION"
+  RELEASE="$BATS_TEST_TMPDIR/tmux-release"
+  echo server >"$PROFILE"
+
+  mkdir "$RELEASE"
+  printf '#!/bin/sh\necho "tmux %s"\n' "$TMUX_VERSION" >"$RELEASE/tmux"
+  chmod +x "$RELEASE/tmux"
+  fake_release "$RELEASE" /tmux-builds/ "TMUX_SHA256_$1"
+}
+
+# fake_lazygit_release <pin suffix> [profile] — lazygit is all there is to
+# download (profile local unless given); the archive, like the real one, holds
+# LICENSE, README.md and lazygit. git on PATH is new enough unless a test
+# replaces it.
+# shellcheck disable=SC2034 # the tests read LAZYGIT_DIR
+fake_lazygit_release() {
+  LAZYGIT_VERSION="$(pin LAZYGIT_VERSION)"
+  LAZYGIT_DIR="$TEST_HOME/.local/lazygit/$LAZYGIT_VERSION"
+  RELEASE="$BATS_TEST_TMPDIR/lazygit-release"
+  echo "${2:-local}" >"$PROFILE"
+  fake_command git "echo 'git version 2.32.0'"
+
+  mkdir "$RELEASE"
+  printf '#!/bin/sh\necho "version=%s"\n' "$LAZYGIT_VERSION" >"$RELEASE/lazygit"
+  chmod +x "$RELEASE/lazygit"
+  echo 'license' >"$RELEASE/LICENSE"
+  echo 'readme' >"$RELEASE/README.md"
+  fake_release "$RELEASE" /lazygit/ "LAZYGIT_SHA256_$1"
+}
+
+# fake_server_releases — a Linux x86_64 server with Neovim and plug.vim in
+# place, where tmux and lazygit are the downloads. No profile is saved.
+fake_server_releases() {
+  fake_os Linux x86_64
+  fake_pinned_nvim
+  fake_plug_vim
+  fake_tmux_release linux_x86_64
+  fake_lazygit_release linux_x86_64 server
+  rm "$PROFILE"
 }
 
 # old_link <name> <target under HOME> — ~/.local/bin/<name> as a run with an

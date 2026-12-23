@@ -341,53 +341,6 @@ dotfiles_download() {
   fi
 }
 
-# Unpacks the pinned tarball into NVIM_INSTALL_DIR. The directory only
-# appears once download, checksum, unpack, and a --version run all pass,
-# so a failed run leaves nothing half-installed and a re-run starts clean.
-# Runs in a subshell so the EXIT trap removes the work dir on every path.
-dotfiles_nvim_install_tarball() (
-  os="$1"
-  asset="$(dotfiles_nvim_asset "$os")" || exit 1
-  expected="$(dotfiles_nvim_asset_sha256 "$asset")"
-
-  if [[ -e "$NVIM_INSTALL_DIR" ]]; then
-    dotfiles_msg "dotfiles install: neovim — stopped: $NVIM_INSTALL_DIR exists but has no runnable bin/nvim; remove it and re-run"
-    exit 1
-  fi
-  if ! mkdir -p "$(dirname "$NVIM_INSTALL_DIR")" ||
-    ! work="$(mktemp -d "$(dirname "$NVIM_INSTALL_DIR")/.download.XXXXXX")"; then
-    dotfiles_msg "dotfiles install: neovim — stopped: cannot create a work directory under $(dirname "$NVIM_INSTALL_DIR")"
-    exit 1
-  fi
-  # shellcheck disable=SC2064
-  trap "rm -rf '$work'" EXIT
-
-  start_ts=$(date +%s)
-  dotfiles_msg "dotfiles install: neovim — downloading $NVIM_RELEASE_URL/$asset"
-  dotfiles_download "$NVIM_RELEASE_URL/$asset" "$work/$asset" || exit 1
-
-  actual="$(dotfiles_sha256 "$work/$asset")" || exit 1
-  if [[ "$actual" != "$expected" ]]; then
-    dotfiles_msg "dotfiles install: neovim — stopped: sha256 mismatch for $asset (expected $expected, got $actual)"
-    exit 1
-  fi
-
-  mkdir "$work/unpacked" || exit 1
-  if ! tar -xzf "$work/$asset" -C "$work/unpacked" --strip-components=1; then
-    dotfiles_msg "dotfiles install: neovim — stopped: could not unpack $asset (tar failed)"
-    exit 1
-  fi
-  if ! "$work/unpacked/bin/nvim" --version >/dev/null 2>&1; then
-    dotfiles_msg "dotfiles install: neovim — stopped: unpacked bin/nvim does not run on this machine ($asset)"
-    exit 1
-  fi
-  if ! mv "$work/unpacked" "$NVIM_INSTALL_DIR"; then
-    dotfiles_msg "dotfiles install: neovim — stopped: could not move the unpacked tree to $NVIM_INSTALL_DIR"
-    exit 1
-  fi
-  dotfiles_msg "dotfiles install: neovim — downloaded and verified ($(( $(date +%s) - start_ts ))s, unpacked to $NVIM_INSTALL_DIR)"
-)
-
 # dotfiles_link_binary <name> <link> <install dir> <path in it> — points link at
 # that path of the unpacked pinned version. Creates a missing link and moves our
 # own link from another version, which stays if the move fails; refuses to
@@ -500,7 +453,7 @@ dotfiles_nvim_remove_legacy_link() {
 # ...) is never used: every machine runs the same pinned binary (CONTRACTS.md).
 dotfiles_ensure_nvim() {
   local os="$1"
-  local other
+  local other asset
 
   other="$(command -v nvim || true)"
   if [[ -n "$other" && "$other" != "${NVIM_LINK_DIR}/nvim" ]]; then
@@ -510,7 +463,9 @@ dotfiles_ensure_nvim() {
   if [[ -x "${NVIM_INSTALL_DIR}/bin/nvim" ]]; then
     dotfiles_msg "dotfiles install: neovim — reusing earlier unpack at $NVIM_INSTALL_DIR"
   else
-    dotfiles_nvim_install_tarball "$os" || return 1
+    asset="$(dotfiles_nvim_asset "$os")" || return 1
+    dotfiles_install_release neovim "$NVIM_RELEASE_URL/$asset" "$(dotfiles_nvim_asset_sha256 "$asset")" \
+      "$NVIM_INSTALL_DIR" bin/nvim --version || return 1
   fi
   dotfiles_link_binary neovim "${NVIM_LINK_DIR}/nvim" "$NVIM_INSTALL_DIR" bin/nvim || return 1
   dotfiles_nvim_remove_legacy_link
@@ -779,19 +734,25 @@ dotfiles_release_arch() {
 }
 
 # dotfiles_install_release <name> <url> <expected sha256> <install dir>
-#   <version flag> — takes the single file <name> out of the release archive at
-# url into the install dir. As for Neovim, the directory only appears once
-# download, checksum, unpack and a run with the version flag all pass. Runs in
-# a subshell so the EXIT trap removes the work dir on every path.
+#   <program> <version flag> — unpacks the release archive (tar.gz) at url into
+# the install dir. <program> is the path of the program in that directory and
+# decides what is taken: with a / (bin/nvim) the whole tree, without its top
+# directory; a plain name (tmux) only that file. <name> only labels the messages.
+# The directory only appears once download, checksum, unpack and a run of the
+# program with the version flag all pass, so a failed run leaves nothing
+# half-installed. Runs in a subshell so the EXIT trap removes the work dir on
+# every path.
 dotfiles_install_release() (
   name="$1"
   url="$2"
   expected="$3"
   dir="$4"
+  program="$5"
+  version_flag="$6"
   asset="${url##*/}"
 
   if [[ -e "$dir" ]]; then
-    dotfiles_msg "dotfiles install: $name — stopped: $dir exists but has no runnable $name; remove it and re-run"
+    dotfiles_msg "dotfiles install: $name — stopped: $dir exists but has no runnable $program; remove it and re-run"
     exit 1
   fi
   if ! mkdir -p "$(dirname "$dir")" ||
@@ -812,12 +773,16 @@ dotfiles_install_release() (
     exit 1
   fi
 
+  case "$program" in
+    */*) selection=--strip-components=1 ;;
+    *) selection="$program" ;;
+  esac
   mkdir "$work/unpacked" || exit 1
-  if ! tar -xzf "$work/$asset" -C "$work/unpacked" "$name"; then
+  if ! tar -xzf "$work/$asset" -C "$work/unpacked" "$selection"; then
     dotfiles_msg "dotfiles install: $name — stopped: could not unpack $name from $asset (see the error above)"
     exit 1
   fi
-  if ! "$work/unpacked/$name" "$5" >/dev/null 2>&1; then
+  if ! "$work/unpacked/$program" "$version_flag" >/dev/null 2>&1; then
     dotfiles_msg "dotfiles install: $name — stopped: the unpacked $name does not run on this machine ($asset)"
     exit 1
   fi
@@ -829,14 +794,15 @@ dotfiles_install_release() (
 )
 
 # dotfiles_ensure_release <name> <url> <expected sha256> <install dir> <link>
-#   <version flag> — makes sure the pinned <name> is unpacked and the link
-# points at it, as dotfiles_link_binary does; an unpacked version is reused.
+#   <version flag> — for a release whose program is the single file <name>:
+# makes sure the pinned version is unpacked and the link points at the program,
+# as dotfiles_link_binary does; an unpacked version is reused.
 dotfiles_ensure_release() {
   local name="$1" dir="$4"
   if [[ -x "$dir/$name" ]]; then
     dotfiles_msg "dotfiles install: $name — reusing earlier unpack at $dir"
   else
-    dotfiles_install_release "$name" "$2" "$3" "$dir" "$6" || return 1
+    dotfiles_install_release "$name" "$2" "$3" "$dir" "$name" "$6" || return 1
   fi
   dotfiles_link_binary "$name" "$5" "$dir" "$name"
 }
