@@ -4,7 +4,7 @@
 # failing one does not keep the other from running. Run with --help for more.
 set -euo pipefail
 
-PROFILE=dotfiles-linux
+VM=dotfiles-linux
 IDLE=2h
 # A container that hangs is stopped after this and counts as failed.
 PART_LIMIT=15m
@@ -22,16 +22,17 @@ Checks HEAD on Ubuntu, as a non-root user, each part in a new container:
      and a second uninstall.sh --force that must find nothing to remove
 
 HEAD need not be pushed. Uncommitted changes are not checked. No host
-directory is mounted.
+directory is mounted. Tests that need Neovim or a newer tmux than Ubuntu's are
+skipped in part 1, and listed as such; CI runs them.
 
 Needs git, docker and colima. The containers run in a colima VM of their own,
-$PROFILE, made on the first run. It stays up, so that the next run starts
+$VM, made on the first run. It stays up, so that the next run starts
 at once, and powers itself off $IDLE after the last run. The current Docker
 context and other colima profiles are left alone. With DOCKER_HOST set, that
 Docker is used instead, and colima is neither needed nor touched.
 
-  Stop the VM now:  colima stop $PROFILE
-  Delete it:        colima delete $PROFILE --data --force
+  Stop the VM now:  colima stop $VM
+  Delete it:        colima delete $VM --data --force
 EOT
 }
 
@@ -49,23 +50,27 @@ need_command() {
 }
 
 # (Re)starts the countdown to the VM's power-off. It runs inside the VM, so it
-# needs no process on this machine and survives an interrupted run.
+# needs no process on this machine and survives an interrupted run. The lock is
+# for two runs at once: the second timer needs the first one gone.
 set_power_off() {
-  colima ssh --profile "$PROFILE" -- sudo sh -c "
+  colima ssh --profile "$VM" -- sudo flock /run/dotfiles-idle.lock sh -c "
     systemctl stop dotfiles-idle.timer 2>/dev/null
     systemd-run --quiet --collect --unit=dotfiles-idle --on-active=$IDLE systemctl poweroff" </dev/null
 }
 
-# run_in_container <bash commands> — runs them in the root of a copy of HEAD
-# without its git data, and returns their status.
+# run_in_container <bash commands> — runs them in the root of a copy of the
+# commit without its git data, and returns their status.
 run_in_container() {
-  git archive HEAD | "${DOCKER[@]}" run --rm --init --interactive "$image" \
+  local status=0
+  git archive "$commit" | "${DOCKER[@]}" run --rm --init --interactive "$image" \
     timeout "$PART_LIMIT" bash -c "set -euo pipefail
 mkdir ~/dotfiles
 cd ~/dotfiles
 tar -xf -
 exec </dev/null
-$1"
+$1" || status=$?
+  [[ "$status" -ne 124 ]] || msg "stopped after the limit of $PART_LIMIT"
+  return "$status"
 }
 
 case "$#:${1:-}" in
@@ -86,33 +91,40 @@ need_command docker 'install the docker CLI (macOS: brew install docker)'
 DOCKER=(docker)
 if [[ -z "${DOCKER_HOST:-}" ]]; then
   need_command colima 'install it (macOS: brew install colima), or set DOCKER_HOST to use another Docker'
-  DOCKER=(docker --context "colima-$PROFILE")
+  DOCKER=(docker --context "colima-$VM")
 fi
 
+# Read once: HEAD may move during the run.
 commit="$(git rev-parse --short HEAD)"
 changes="$(git status --porcelain)"
 # The tag names the Dockerfile's content, so a changed one has no image yet.
-image="dotfiles-linux:$(git rev-parse "HEAD:$DOCKERFILE")"
+image="dotfiles-linux:$(git rev-parse "$commit:$DOCKERFILE")"
+
+# Ctrl-C reaches docker too, which then exits normally; without the trap, bash
+# would take that for a failed part and go on with the next.
+trap 'exit 130' INT
 
 msg "checking $commit"
 [[ -z "$changes" ]] || msg 'uncommitted changes are not checked'
 
 if [[ -z "${DOCKER_HOST:-}" ]]; then
-  colima start "$PROFILE" --activate=false --ssh-config=false --mount none \
+  # Until the power-off is set, nothing else would stop a VM left half started.
+  trap 'colima stop --force "$VM" </dev/null || :' EXIT
+  colima start "$VM" --activate=false --ssh-config=false --mount none \
     --cpus 2 --memory 2 --disk 10 </dev/null ||
-    stop "colima could not start the VM $PROFILE (see the error above)"
-  set_power_off || stop "could not set the power-off of the VM $PROFILE; stop it with: colima stop $PROFILE"
+    stop "colima could not start the VM $VM (see the error above)"
+  set_power_off || stop "could not set the power-off of the VM $VM (see the error above)"
+  trap - EXIT
 fi
+
+"${DOCKER[@]}" info >/dev/null || stop 'Docker does not answer (see the error above)'
 
 if ! "${DOCKER[@]}" image inspect "$image" >/dev/null 2>&1; then
   msg 'building the image'
-  git show "HEAD:$DOCKERFILE" | "${DOCKER[@]}" build --tag "$image" - ||
+  git show "$commit:$DOCKERFILE" | "${DOCKER[@]}" build --tag "$image" - ||
     stop 'the image could not be built (see the error above)'
 fi
 
-# Ctrl-C reaches docker too, which then exits normally; without the trap, bash
-# would take that for a failed part and go on with the next.
-trap 'exit 130' INT
 failed=''
 
 msg 'scripts/check'

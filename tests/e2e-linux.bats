@@ -57,6 +57,13 @@ linux() {
     "$WORK/tests/e2e/linux.sh" "$@" </dev/null
 }
 
+# linux, for tests that send it SIGINT: bats' parallel jobs may ignore the
+# signal, which bash cannot undo for its children, but perl can.
+interruptible_linux() {
+  env -i HOME="$HOME" PATH="$FAKE_BIN" "$(command -v perl)" \
+    -e '$SIG{INT} = "DEFAULT"; exec @ARGV' "$WORK/tests/e2e/linux.sh" </dev/null
+}
+
 @test "a missing docker or colima stops the run and is named" {
   rm "$FAKE_BIN/colima"
   run linux
@@ -76,7 +83,7 @@ linux() {
   [ "$status" -eq 0 ]
   [ "$(grep -c 'docker .*run --rm' "$LOG")" -eq 2 ]
   grep -q 'scripts/check' "$LOG"
-  grep -q 'install.sh' "$LOG"
+  grep -qF './install.sh' "$LOG"
 }
 
 @test "a failing container fails the run, shows its output, and the other still runs" {
@@ -142,28 +149,55 @@ linux() {
 
 @test "Ctrl-C during the first container keeps the second from starting" {
   # docker passes the signal on, waits for the container to end and then exits
-  # normally. The wait matters: bash 3.2 can miss a signal without it. perl,
-  # because bats' parallel jobs may ignore SIGINT, which bash cannot undo.
+  # normally. The wait matters: bash 3.2 can miss a signal without it.
   fake_docker 'case "$*" in *run*) kill -INT "$PPID"; /bin/sleep 0.3; exit 1 ;; esac'
 
-  run env -i HOME="$HOME" PATH="$FAKE_BIN" \
-    "$(command -v perl)" -e '$SIG{INT} = "DEFAULT"; exec @ARGV' "$WORK/tests/e2e/linux.sh" </dev/null
+  run interruptible_linux
 
   [ "$status" -eq 130 ]
   [ "$(grep -c 'docker .*run --rm' "$LOG")" -eq 1 ]
 }
 
-@test "a VM that does not start, or whose power-off cannot be set, stops the run" {
+@test "a VM that does not start, or whose power-off cannot be set, is stopped and ends the run" {
   local command
   for command in start ssh; do
     : >"$LOG"
-    fake_command colima "[ \"\$1\" != $command ]"
+    fake_command colima "echo \"colima \$*\" >>'$LOG'; [ \"\$1\" != $command ]"
 
     run linux
 
     [ "$status" -ne 0 ]
-    [ ! -s "$LOG" ]
+    grep -q '^colima stop .*dotfiles-linux' "$LOG"
+    ! grep -q '^docker' "$LOG" || false
   done
+}
+
+@test "Ctrl-C while the VM starts stops the VM" {
+  fake_command colima "echo \"colima \$*\" >>'$LOG'
+[ \"\$1\" != start ] || { kill -INT \"\$PPID\"; /bin/sleep 0.3; exit 1; }"
+
+  run interruptible_linux
+
+  [ "$status" -eq 130 ]
+  grep -q '^colima stop .*dotfiles-linux' "$LOG"
+  ! grep -q '^docker' "$LOG" || false
+}
+
+@test "a VM that has its power-off set is not stopped by the run" {
+  run linux
+  [ "$status" -eq 0 ]
+  ! grep -q '^colima stop' "$LOG" || false
+}
+
+@test "a Docker that does not answer is not taken for a missing image" {
+  fake_docker 'echo "cannot connect" >&2; exit 1'
+
+  run linux DOCKER_HOST=unix:///some/docker.sock
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'cannot connect'
+  assert_output_contains 'Docker does not answer'
+  assert_output_lacks 'building'
 }
 
 @test "with DOCKER_HOST set, that Docker is used and colima is not needed" {
