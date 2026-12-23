@@ -10,7 +10,9 @@ setup_throwaway_home() {
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   TEST_HOME="$BATS_TEST_TMPDIR/home"
   FAKE_BIN="$BATS_TEST_TMPDIR/bin"
-  mkdir "$TEST_HOME" "$FAKE_BIN" "$BATS_TEST_TMPDIR/tmp"
+  # Stands in for /Applications.
+  APPLICATIONS="$BATS_TEST_TMPDIR/applications"
+  mkdir "$TEST_HOME" "$FAKE_BIN" "$BATS_TEST_TMPDIR/tmp" "$APPLICATIONS"
   PROFILE="$TEST_HOME/.dotfiles-profile"
 
   # No test may reach the network.
@@ -95,18 +97,27 @@ fake_plug_vim() {
   match_pin "$plug_vim" VIM_PLUG_SHA256
 }
 
-# install_answering <profile> — env -i keeps the developer's HOME, XDG
-# directories and PATH out of the run.
+# in_test_home [<name>=<value>]... <script> [<argument>]... — runs install.sh or
+# uninstall.sh with the throwaway HOME and APPLICATIONS. env -i keeps the
+# developer's HOME, XDG directories and PATH out of the run. Every run of the two
+# scripts that may look for Neovide goes through here, so that none reaches the
+# real /Applications.
+in_test_home() {
+  env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" PATH="$FAKE_BIN:/usr/bin:/bin" \
+    DOTFILES_APPLICATIONS_DIR="$APPLICATIONS" "$@"
+}
+
+# install_answering <line>... — a run with no arguments and these lines as stdin:
+# the profile, and on macOS local the answer about Neovide. With no such line
+# the input ends there, which declines it.
 install_answering() {
-  env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" \
-    PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" <<<"$1"
+  in_test_home "$REPO/install.sh" < <(printf '%s\n' "$@")
 }
 
 # install_named <setting>... — a run that names settings; stdin is empty, so
-# any prompt would make it fail.
+# a prompt for the profile would make it fail.
 install_named() {
-  env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" \
-    PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" "$@" </dev/null
+  in_test_home "$REPO/install.sh" "$@" </dev/null
 }
 
 # Every symlink in HOME, relative to it.

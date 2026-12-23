@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Profile selection, Neovim bootstrap, ~/.dotfiles-profile, home → repo
 # symlinks, vim-plug / PlugInstall (Unix), the Nerd Font (macOS local), tmux
-# (pinned on Linux, checked on macOS) and lazygit, for all settings or the named
-# ones. Run with --help for the command line.
+# (pinned on Linux, checked on macOS), lazygit and Neovide (macOS local, when
+# wanted), for all settings or the named ones. Run with --help for the command line.
 set -euo pipefail
 
 # The caller's PATH, kept because the vim-plug step prepends to PATH.
@@ -11,6 +11,8 @@ CALLER_PATH="$PATH"
 DOTFILES_COMMAND=install
 # shellcheck source=install-layout.sh
 source "$(dirname "${BASH_SOURCE[0]}")/install-layout.sh"
+# shellcheck source=install-neovide.sh
+source "${DOTFILES_ROOT}/install-neovide.sh"
 
 VIM_PLUG_COMMIT="$PIN_VIM_PLUG_COMMIT"
 VIM_PLUG_URL="https://raw.githubusercontent.com/junegunn/vim-plug/${VIM_PLUG_COMMIT}/plug.vim"
@@ -44,41 +46,43 @@ dotfiles_setting_summary() {
     lazygit) printf '%s\n' 'pinned lazygit and its config.yml (warns when git is older than 2.32)' ;;
     git) printf '%s\n' '.gitconfig' ;;
     nvim) printf '%s\n' 'pinned Neovim, nvim and vi links, init.vim (local, server: plugins; macOS local: Nerd Font)' ;;
+    neovide) printf '%s\n' 'macOS only: pinned Neovide.app unless there is one, and its neovim-bin config' ;;
   esac
 }
 
 dotfiles_usage() {
-  local setting profile profiles
+  local setting
   printf '%s\n' \
     'Usage: ./install.sh [SETTING...]' \
     '       ./install.sh -h | --help' \
     '' \
-    'With no SETTING, asks for the profile and installs every setting in it.' \
+    'With no SETTING, asks for the profile and installs every setting in it; on macOS' \
+    'local, asks whether to install Neovide when there is none.' \
     "With SETTINGs, installs only those, using the profile saved in $PROFILE_FILE" \
     'without asking for it or rewriting that file. If the file does not exist yet,' \
     'asks for the profile and saves it.' \
     '' \
     'Settings [profiles that include them]:'
   for setting in $ALL_SETTINGS; do
-    profiles=''
-    for profile in $ALL_PROFILES; do
-      if dotfiles_has_word "$(dotfiles_profile_settings "$profile")" "$setting"; then
-        profiles="${profiles:+$profiles, }$profile"
-      fi
-    done
-    printf '  %-7s %s [%s]\n' "$setting" "$(dotfiles_setting_summary "$setting")" "$profiles"
+    # darwin, because every setting exists there.
+    printf '  %-7s %s [%s]\n' "$setting" "$(dotfiles_setting_summary "$setting")" "$(dotfiles_setting_profiles "$setting" darwin)"
   done
 }
 
-# dotfiles_check_in_profile <profile> <next step on rejection> <name>...
+# dotfiles_check_in_profile <profile> <os> <next step on rejection> <name>...
+# The next step is for a setting that another profile has on this OS.
 dotfiles_check_in_profile() {
   local profile="$1"
-  local next="$2"
+  local os="$2"
+  local next="$3"
   local arg allowed bad=0
-  shift 2
-  allowed="$(dotfiles_profile_settings "$profile")"
+  shift 3
+  allowed="$(dotfiles_profile_settings "$profile" "$os")"
   for arg in "$@"; do
-    if ! dotfiles_has_word "$allowed" "$arg"; then
+    if [[ -z "$(dotfiles_setting_profiles "$arg" "$os")" ]]; then
+      dotfiles_msg "dotfiles install: stopped — '$arg' is not available on $os; leave it out. Nothing was changed"
+      bad=1
+    elif ! dotfiles_has_word "$allowed" "$arg"; then
       dotfiles_msg "dotfiles install: stopped — '$arg' is not included in profile $profile (it has: $allowed); $next. Nothing was changed"
       bad=1
     fi
@@ -146,11 +150,12 @@ dotfiles_skip_missing() {
 }
 
 # dotfiles_report_settings <settings> <plan>
-# A setting with no planned link had none of its files in the repo.
+# A setting with no planned link had none of its files in the repo, except
+# neovide, which never has a link.
 dotfiles_report_settings() {
   local setting installed='' skipped=''
   for setting in $1; do
-    case $'\n'"$2" in
+    case $'\n'"$2"$'\nneovide\t' in
       *$'\n'"$setting"$'\t'*) installed="${installed:+$installed }$setting" ;;
       *) skipped="${skipped:+$skipped }$setting" ;;
     esac
@@ -250,6 +255,7 @@ dotfiles_apply_symlinks() {
 # NVIM_LINK_DIR on PATH, and only the login shell's own setting counts.
 dotfiles_report_path() {
   local profile="$1"
+  local os="$2"
   local target="${NVIM_INSTALL_DIR}/bin/nvim"
   local login="${SHELL:-}"
   local name found setting rc offered='' advice='' linked=0 reached=1
@@ -262,7 +268,7 @@ dotfiles_report_path() {
 
   login="${login##*/}"
   for setting in bash zsh; do
-    dotfiles_has_word "$(dotfiles_profile_settings "$profile")" "$setting" || continue
+    dotfiles_has_word "$(dotfiles_profile_settings "$profile" "$os")" "$setting" || continue
     offered="${offered:+$offered }$setting"
     case "$login" in
       bash | zsh) [[ "$login" == "$setting" ]] || continue ;;
@@ -850,7 +856,7 @@ dotfiles_check_git_for_lazygit() {
 
 main() {
   local os profile start_ts arg settings error plan=''
-  local named=0 ask=1 not_done next tmux_advice='' git_warning=''
+  local named=0 ask=1 not_done next tmux_advice='' git_warning='' declined=0
 
   for arg in "$@"; do
     case "$arg" in
@@ -905,10 +911,16 @@ main() {
     else
       next='to change the profile, run ./install.sh with no arguments'
     fi
-    dotfiles_check_in_profile "$profile" "$next" "$@" || exit 1
+    dotfiles_check_in_profile "$profile" "$os" "$next" "$@" || exit 1
     settings="$(dotfiles_order_settings "$@")"
   else
-    settings="$(dotfiles_profile_settings "$profile")"
+    settings="$(dotfiles_profile_settings "$profile" "$os")"
+    # Neovide is optional: naming it is consent, and so is having it.
+    if dotfiles_has_word "$settings" neovide && [[ -z "$(dotfiles_find_neovide)" ]] &&
+      ! dotfiles_wants_neovide; then
+      settings="${settings% neovide}"
+      declined=1
+    fi
   fi
   dotfiles_msg "dotfiles install: step 2/5 select profile — done ($(( $(date +%s) - start_ts ))s)"
 
@@ -1000,6 +1012,12 @@ main() {
     fi
     git_warning="$(dotfiles_check_git_for_lazygit)"
   fi
+  if dotfiles_has_word "$settings" neovide; then
+    if ! dotfiles_ensure_neovide; then
+      dotfiles_msg "dotfiles install: stopped at the neovide step; $PROFILE_FILE, symlinks and the steps reported above as done are kept — fix the error above and re-run"
+      exit 1
+    fi
+  fi
   # macOS only checks tmux; what is wrong is reported once all else is done.
   if [[ "$os" == darwin ]] && dotfiles_has_word "$settings" tmux; then
     tmux_advice="$(dotfiles_check_tmux)" || true
@@ -1007,8 +1025,11 @@ main() {
   if [[ "$os" == darwin || "$os" == linux ]]; then
     dotfiles_report_settings "$settings" "$plan"
     if dotfiles_has_word "$settings" nvim; then
-      dotfiles_report_path "$profile"
+      dotfiles_report_path "$profile" "$os"
     fi
+  fi
+  if [[ "$declined" -eq 1 ]]; then
+    dotfiles_msg 'dotfiles install: neovide — not installed; to install it later, run ./install.sh neovide'
   fi
   if [[ -n "$git_warning" ]]; then
     dotfiles_msg "dotfiles install: lazygit — warning: $git_warning"

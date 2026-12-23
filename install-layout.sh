@@ -47,7 +47,8 @@ dotfiles_load_pins() {
     MESLO_SHA256_${NERD_FONT_STYLES// / MESLO_SHA256_} \
     TMUX_VERSION TMUX_SHA256_linux_arm64 TMUX_SHA256_linux_x86_64 \
     LAZYGIT_VERSION LAZYGIT_SHA256_darwin_arm64 LAZYGIT_SHA256_darwin_x86_64 \
-    LAZYGIT_SHA256_linux_arm64 LAZYGIT_SHA256_linux_x86_64; do
+    LAZYGIT_SHA256_linux_arm64 LAZYGIT_SHA256_linux_x86_64 \
+    NEOVIDE_VERSION NEOVIDE_SHA256_macos_arm64 NEOVIDE_SHA256_macos_x86_64; do
     key="PIN_${key}"
     if [[ -z "${!key:-}" ]]; then
       dotfiles_msg "dotfiles ${DOTFILES_COMMAND}: stopped — $file has no value for ${key#PIN_}"
@@ -74,6 +75,14 @@ VIM_PLUG_AUTOLOAD="${XDG_DATA_HOME:-${HOME}/.local/share}/nvim/site/autoload/plu
 VIM_PLUGIN_DIR="${XDG_DATA_HOME:-${HOME}/.local/share}/nvim/plugged"
 NERD_FONT_DIR="${HOME}/Library/Fonts"
 
+# macOS: Neovide.app may be in either of these. The variable is only for the
+# tests, which must not touch the real /Applications.
+APPLICATIONS_DIR="${DOTFILES_APPLICATIONS_DIR:-/Applications}"
+USER_APPLICATIONS_DIR="${HOME}/Applications"
+# Where Neovide opened from Finder reads its config: a GUI app does not get the
+# shell's XDG_CONFIG_HOME, so that is ignored here too.
+NEOVIDE_CONFIG="${HOME}/.config/neovide/config.toml"
+
 dotfiles_detect_os() {
   local sys
   sys="$(uname -s)"
@@ -95,16 +104,35 @@ dotfiles_detect_os() {
 }
 
 # Every setting name (GLOSSARY: セッティング), in the order they are installed.
-ALL_SETTINGS='bash zsh tmux lazygit git nvim'
+ALL_SETTINGS='bash zsh tmux lazygit git nvim neovide'
 
 ALL_PROFILES='portable local server'
 
+# dotfiles_profile_settings <profile> <os> — the settings that exist there.
 dotfiles_profile_settings() {
   case "$1" in
     portable) printf '%s\n' 'bash zsh nvim' ;;
-    local) printf '%s\n' "$ALL_SETTINGS" ;;
+    local)
+      if [[ "$2" == darwin ]]; then
+        printf '%s\n' "$ALL_SETTINGS"
+      else
+        printf '%s\n' "${ALL_SETTINGS% neovide}"
+      fi
+      ;;
     server) printf '%s\n' 'bash tmux lazygit nvim' ;;
   esac
+}
+
+# dotfiles_setting_profiles <setting> <os> — prints the profiles that have the
+# setting on that OS, separated by ", "; nothing when none has.
+dotfiles_setting_profiles() {
+  local profile profiles=''
+  for profile in $ALL_PROFILES; do
+    if dotfiles_has_word "$(dotfiles_profile_settings "$profile" "$2")" "$1"; then
+      profiles="${profiles:+$profiles, }$profile"
+    fi
+  done
+  printf '%s\n' "$profiles"
 }
 
 # Whether the nvim setting of a profile includes vim-plug and the plugins.
@@ -210,6 +238,8 @@ dotfiles_plan_links() {
         printf '%s\t%s\t%s\n' lazygit "${XDG_CONFIG_HOME:-$base}/lazygit/config.yml" 'lazygit/config.yml'
         continue
         ;;
+      # Its config is a file of its own, not a link.
+      neovide) continue ;;
     esac
 
     for rel in $files; do
