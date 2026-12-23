@@ -177,67 +177,50 @@ dotfiles_link_state() {
   return 0
 }
 
-# dotfiles_apply_symlinks <plan from dotfiles_plan_links>
-# Checks every planned target before creating any link.
-dotfiles_apply_symlinks() {
-  local -a planned=()
-  local line setting home rel repo_abs
-  local conflict=0
+# dotfiles_check_links <plan> — fails after naming every planned link whose
+# place holds something else. Changes nothing.
+dotfiles_check_links() {
+  local setting home rel conflict=0
 
   while IFS=$'\t' read -r setting home rel; do
-    [[ -z "$rel" ]] && continue
-    planned+=("${home}"$'\t'"${rel}")
+    [[ -n "$rel" ]] || continue
+    if [[ "$(dotfiles_link_state "$home" "${DOTFILES_ROOT}/${rel}")" == conflict ]]; then
+      dotfiles_msg "dotfiles install: link $home: conflict — exists and is not a symlink to ${DOTFILES_ROOT}/${rel}; move it away and re-run"
+      conflict=1
+    fi
   done <<<"$1"
+  return "$conflict"
+}
 
-  if [[ "${#planned[@]}" -eq 0 ]]; then
-    dotfiles_msg 'dotfiles install: link — nothing to link'
-    return 0
-  fi
-
-  dotfiles_msg "dotfiles install: link — preflight ${#planned[@]} target(s)"
-  local state
-  for line in "${planned[@]}"; do
-    home="${line%%$'\t'*}"
-    rel="${line#*$'\t'}"
-    repo_abs="${DOTFILES_ROOT}/${rel}"
-    state="$(dotfiles_link_state "$home" "$repo_abs")"
-    case "$state" in
-      ok)
-        dotfiles_msg "dotfiles install: link $home: already correct -> $repo_abs"
-        ;;
-      create)
-        dotfiles_msg "dotfiles install: link $home: will create -> $repo_abs"
-        ;;
-      conflict)
-        dotfiles_msg "dotfiles install: link $home: conflict — exists and is not a symlink to $repo_abs; aborting (no changes)"
-        conflict=1
-        ;;
-    esac
-  done
-
-  if [[ "$conflict" -ne 0 ]]; then
-    exit 1
-  fi
+# dotfiles_apply_symlinks <plan> — creates the planned links that are missing.
+# Checks the plan again first, because a file may have appeared since the early
+# check; on a conflict it fails without creating any link. Also fails, saying why,
+# at the first link it cannot create; links made before that stay.
+dotfiles_apply_symlinks() {
+  local setting home rel repo_abs
+  dotfiles_check_links "$1" || return 1
 
   local created=0
   local unchanged=0
-  for line in "${planned[@]}"; do
-    home="${line%%$'\t'*}"
-    rel="${line#*$'\t'}"
+  while IFS=$'\t' read -r setting home rel; do
+    [[ -n "$rel" ]] || continue
     repo_abs="${DOTFILES_ROOT}/${rel}"
 
     if dotfiles_link_is_to "$home" "$repo_abs"; then
+      dotfiles_msg "dotfiles install: link $home: already correct -> $repo_abs"
       unchanged=$((unchanged + 1))
       continue
     fi
 
-    mkdir -p "$(dirname "$home")"
-    ln -sfn "$repo_abs" "$home"
+    if ! mkdir -p "$(dirname "$home")" || ! ln -sfn "$repo_abs" "$home"; then
+      dotfiles_msg "dotfiles install: link $home: could not link $home -> $repo_abs (see the error above); check that $(dirname "$home") is a writable directory and re-run"
+      return 1
+    fi
     dotfiles_msg "dotfiles install: link $home: created -> $repo_abs"
     created=$((created + 1))
-  done
+  done <<<"$1"
 
-  dotfiles_msg "dotfiles install: link — done (created=$created, already_correct=$unchanged, total=${#planned[@]})"
+  dotfiles_msg "dotfiles install: link — done (created=$created, already_correct=$unchanged, total=$((created + unchanged)))"
 }
 
 # After installing nvim: if the caller's PATH does not start the pinned binary
@@ -941,6 +924,16 @@ main() {
   fi
   dotfiles_msg "dotfiles install: step 2/5 select profile — done ($(( $(date +%s) - start_ts ))s)"
 
+  # The one plan of this run: checked here, before anything changes, and linked
+  # in step 4.
+  if [[ "$os" == darwin || "$os" == linux ]]; then
+    plan="$(dotfiles_plan_links "$profile" "$os" "$settings" | dotfiles_skip_missing)"
+    if ! dotfiles_check_links "$plan"; then
+      dotfiles_msg 'dotfiles install: stopped — the files above are in the way of the dotfile links. Nothing was changed'
+      exit 1
+    fi
+  fi
+
   # Neovim comes before the profile write: if it fails, ~/.dotfiles-profile
   # is left exactly as it was.
   start_ts=$(date +%s)
@@ -954,10 +947,10 @@ main() {
       dotfiles_msg "dotfiles install: stopped at step 3/5 ($(( $(date +%s) - start_ts ))s); not done: $not_done. Neovim items reported above as created / already correct / downloaded are kept and reused on re-run"
       exit 1
     fi
+    dotfiles_msg "dotfiles install: step 3/5 ensure Neovim — done ($(( $(date +%s) - start_ts ))s)"
   else
     dotfiles_msg 'dotfiles install: step 3/5 ensure Neovim — skipped (non-Unix OS)'
   fi
-  dotfiles_msg "dotfiles install: step 3/5 ensure Neovim — done ($(( $(date +%s) - start_ts ))s)"
 
   start_ts=$(date +%s)
   dotfiles_msg 'dotfiles install: step 4/5 write profile and symlink dotfiles — starting'
@@ -970,12 +963,18 @@ main() {
   fi
 
   if [[ "$os" == darwin || "$os" == linux ]]; then
-    plan="$(dotfiles_plan_links "$profile" "$os" "$settings" | dotfiles_skip_missing)"
-    dotfiles_apply_symlinks "$plan"
+    if ! dotfiles_apply_symlinks "$plan"; then
+      dotfiles_msg "dotfiles install: stopped at step 4/5 ($(( $(date +%s) - start_ts ))s); $PROFILE_FILE and the items reported above as created / done are kept — fix the error above and re-run"
+      exit 1
+    fi
   else
     dotfiles_msg 'dotfiles install: symlinks skipped (non-Unix OS)'
   fi
-  dotfiles_msg "dotfiles install: step 4/5 write profile and symlink dotfiles — done ($(( $(date +%s) - start_ts ))s)"
+  if [[ "$ask" -eq 0 && "$os" == windows ]]; then
+    dotfiles_msg 'dotfiles install: step 4/5 write profile and symlink dotfiles — skipped (both parts skipped above)'
+  else
+    dotfiles_msg "dotfiles install: step 4/5 write profile and symlink dotfiles — done ($(( $(date +%s) - start_ts ))s)"
+  fi
 
   start_ts=$(date +%s)
   dotfiles_msg 'dotfiles install: step 5/5 vim-plug and Neovim plugins — starting'
@@ -986,10 +985,10 @@ main() {
       dotfiles_msg "dotfiles install: stopped at step 5/5 ($(( $(date +%s) - start_ts ))s); $PROFILE_FILE and symlinks are already in place — fix the error above and re-run"
       exit 1
     fi
+    dotfiles_msg "dotfiles install: step 5/5 vim-plug and Neovim plugins — done ($(( $(date +%s) - start_ts ))s)"
   else
     dotfiles_msg 'dotfiles install: step 5/5 vim-plug — skipped (non-Unix OS)'
   fi
-  dotfiles_msg "dotfiles install: step 5/5 vim-plug and Neovim plugins — done ($(( $(date +%s) - start_ts ))s)"
   # Part of the nvim setting: the explorer's icons need it.
   if dotfiles_profile_has_font "$profile" "$os" && dotfiles_has_word "$settings" nvim; then
     if ! dotfiles_ensure_font; then

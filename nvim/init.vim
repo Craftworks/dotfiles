@@ -227,7 +227,8 @@ if s:plugins_ready
     set conceallevel=2 concealcursor=niv
   endif
   " Personal snippets are machine-local (not tracked in this repo).
-  let g:neosnippet#snippets_directory = stdpath('config') . '/snippets'
+  let g:neosnippet#snippets_directory =
+        \ (has('nvim') ? stdpath('config') : expand('~/.vim')) . '/snippets'
 endif
 
 " Neovide-only settings live in neovide.vim, next to the real init.vim.

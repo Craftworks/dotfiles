@@ -10,6 +10,7 @@
 - vim-plug の取得、PlugInstall、`nvim/check-plugins.vim` はダウンロードと本物の Neovim が要るので手で確かめる。`bats` は偽の `plug.vim` と `nvim` で通す。
 - フォントの取得は、偽の `curl`（テストが作る小さな `Meslo.tar.xz` を返す）、偽の `sha256sum`、本物の `tar` で確かめる。実物のダウンロード（ピンとアーカイブ内のファイル名）は手で確かめる。Neovide の `guifont` は自動テストせず、目で確かめる。
 - `uninstall.sh` の確認への答えは、端末が要るので手で確かめる。
+- `nvim/init.vim` の全体は、`local` のプロファイルを置いた一時の `HOME` で、開発者の `PATH` の本物の Vim と Neovim（無いほうのテストは skip）に、vim-plug とプラグインの代わりのスタブと一緒に読み込ませ、エラーもメッセージも出ないことと、個人のスニペットの置き場で確かめる（`tests/nvim-init.bats`）。
 - 配色（`nvim/colors.vim`）は、開発者の `PATH` の本物の Neovim（無ければ skip）で、2 つのスキームの代わりの小さなスタブを読み込ませ、できたハイライトで確かめる（`tests/nvim-colors.bats`）。
 - 本物のスキームと端末が要るものは、配色かピンを変えるたびに手で確かめる: 24 ビット色と 256 色でのタブ行、diff、`<Space>d`、ファイルツリー、Neogit。Neovide と素の Vim。SSH 先の tmux でどちらのスキームになるか。
 - タブ行（`nvim/tabline.lua`）は、本物の Neovim（無ければ skip）でプラグインなしに読み込み、ツリーの代わりのウィンドウを開いて、画面に描かれた行で確かめる（`tests/nvim-tabline.bats`）。ツリーが無いときは既定のタブ行と 1 マスずつ比べる。本物のツリー、Neogit、配色、Neovide でのタブ行は、`tabline.lua` かピンを変えるたびに目で確かめる。
