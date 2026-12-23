@@ -4,6 +4,7 @@
 # editor), with a stand-in for vim-plug and one for all the plugins.
 
 setup() {
+  load helpers
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   TEST_HOME="$BATS_TEST_TMPDIR/home"
   STUBS="$BATS_TEST_TMPDIR/stubs"
@@ -45,7 +46,7 @@ call writefile(split(execute('messages'), "\n"), '$BATS_TEST_TMPDIR/messages')
 call writefile([g:neosnippet#snippets_directory], '$BATS_TEST_TMPDIR/directory')
 qall!
 VIM
-  run env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin \
+  run time_limited env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin \
     "$@" -i NONE -es --cmd "set runtimepath^=$STUBS" \
     -u "$REPO/nvim/init.vim" -S "$BATS_TEST_TMPDIR/check.vim" </dev/null
   # Vim keeps its maintainer's line in the messages.

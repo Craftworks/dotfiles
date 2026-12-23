@@ -5,6 +5,7 @@
 # configurations get it.
 
 setup() {
+  load helpers
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   NVIM_BIN="$(command -v nvim || true)"
   TEST_HOME="$BATS_TEST_TMPDIR/home"
@@ -70,9 +71,8 @@ VIM
   } > "$BATS_TEST_TMPDIR/check.vim"
 
   cd "$TEST_HOME/work" || return 1
-  run env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin \
+  run time_limited env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin \
     "$NVIM_BIN" --headless -i NONE -n \
-    --cmd "call timer_start(10000, {-> execute('cquit 3')})" \
     "$@" -c "source $BATS_TEST_TMPDIR/check.vim" </dev/null
   [ "$status" -eq 0 ] && [ -z "$output" ] || {
     echo "nvim exit $status: $output" >&2
@@ -297,10 +297,11 @@ function! plug#end() abort
 endfunction
 VIM
   echo "let g:colors_name = 'nord'" > "$TEST_HOME/nord-vim/colors/nord.vim"
-  run env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin TERM=dumb \
+  run time_limited env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin TERM=dumb \
     "$vim_bin" -N -u "$REPO/nvim/init.vim" -i NONE -n -es \
     -c "call writefile([exists('g:stub_plug_called') . '[' . &tabline . ']'], '$BATS_TEST_TMPDIR/out')" \
     -c 'qall!' </dev/null
+  [ "$status" -eq 0 ]
   output="$(cat "$BATS_TEST_TMPDIR/out")"
   assert_lines '1[]'
 }

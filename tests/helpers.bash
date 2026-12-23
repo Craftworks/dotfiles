@@ -32,6 +32,25 @@ pin() {
   sed -n "s/^$1='\(.*\)'$/\1/p" "$REPO/install-pins.env"
 }
 
+# time_limited <command> [<argument>...] — runs the command and returns its exit
+# status. One that has not ended after 10 seconds is killed, and the status is
+# 124. For editors, which can wait for input forever. Perl, because macOS has no
+# timeout command, and a timer inside the editor does not fire while it is busy.
+time_limited() {
+  perl -e '
+    my $pid = fork // die "time_limited: cannot fork: $!\n";
+    if (!$pid) { exec @ARGV or die "time_limited: cannot run $ARGV[0]: $!\n" }
+    $SIG{ALRM} = sub {
+      kill KILL => $pid;
+      print STDERR "time_limited: killed after 10 seconds: @ARGV\n";
+      exit 124;
+    };
+    alarm 10;
+    waitpid $pid, 0;
+    exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
+  ' -- "$@"
+}
+
 # The assertions look for fixed text in output, which bats' run sets, and print
 # all of it when they fail. Plain [ ] and grep, here and in the tests: on bash
 # 3.2 a failing [[ ]] in the middle of a test does not fail it.

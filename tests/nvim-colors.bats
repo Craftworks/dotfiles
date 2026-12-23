@@ -4,6 +4,7 @@
 # two nord schemes. Checks the highlights that result.
 
 setup() {
+  load helpers
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   NVIM_BIN="$(command -v nvim || true)"
   [ -n "$NVIM_BIN" ] || skip 'no nvim on PATH'
@@ -63,9 +64,8 @@ run_nvim() {
     echo 'qall!'
   } > "$BATS_TEST_TMPDIR/check.vim"
 
-  run env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin \
+  run time_limited env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin \
     "$NVIM_BIN" --headless -u NONE -i NONE \
-    --cmd "call timer_start(10000, {-> execute('cquit 3')})" \
     --cmd "set runtimepath^=$STUBS/nord.nvim" \
     --cmd "let g:plugs = {'nord-vim': {'dir': '$STUBS/nord-vim/'}}" \
     --cmd "${1:-}" \
