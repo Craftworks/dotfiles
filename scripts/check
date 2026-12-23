@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Runs every automated check of this repository: ShellCheck on the files whose
+# first line says they are sh or bash, then all bats tests. Takes no arguments
+# and works from any directory. Exits 0 when both ran and neither failed; a
+# failing one does not keep the other from running. Tests that bats skips, such
+# as those for a missing Neovim or tmux, do not count as failures.
+#
+# Needs git, ShellCheck, bats-core and GNU parallel, and installs none of them.
+
+set -uo pipefail
+
+stop() {
+  printf 'check: stopped: %s\n' "$1" >&2
+  exit 1
+}
+
+cd "$(dirname "${BASH_SOURCE[0]}")/.." || stop 'cannot enter the repository'
+
+# need_tool <name> <Homebrew package> <apt package> <command>... — records the
+# tool as missing when the command fails.
+missing='' brew_packages='' apt_packages=''
+need_tool() {
+  local name="$1" brew_package="$2" apt_package="$3"
+  shift 3
+  "$@" >/dev/null 2>&1 && return
+  missing="${missing:+$missing, }$name"
+  brew_packages="$brew_packages $brew_package"
+  apt_packages="$apt_packages $apt_package"
+}
+
+# moreutils has another program named parallel, which bats cannot use.
+is_gnu_parallel() {
+  local version
+  version="$(parallel --version </dev/null)" && [[ "$version" == 'GNU parallel'* ]]
+}
+
+need_tool ShellCheck shellcheck shellcheck command -v shellcheck
+need_tool bats-core bats-core bats command -v bats
+need_tool 'GNU parallel' parallel parallel is_gnu_parallel
+[ -z "$missing" ] || stop "missing: $missing
+  macOS:         brew install$brew_packages
+  Debian/Ubuntu: sudo apt-get install$apt_packages"
+
+# A file is a shell script when its first line says so: a sh or bash shebang,
+# or the directive that names the shell of a file meant to be sourced. New
+# files count before they are added to git.
+listed="$(git -c core.quotePath=false ls-files --cached --others --exclude-standard)" ||
+  stop 'git could not list the files of the repository'
+shell_line='^#!.*[/ ](ba)?sh( |$)|^# shellcheck shell='
+scripts=()
+while IFS= read -r file; do
+  [ -f "$file" ] || continue # deleted but still in the index, or a nested repository
+  [ -r "$file" ] || stop "cannot read $file"
+  IFS= read -r first_line <"$file"
+  [[ ! "$first_line" =~ $shell_line ]] || scripts+=("$file")
+done <<<"$listed"
+
+jobs="$(getconf _NPROCESSORS_ONLN)" || stop 'cannot tell the number of CPUs'
+
+failed=''
+printf 'check: shellcheck on %s files\n' "${#scripts[@]}"
+shellcheck -- "${scripts[@]}" || failed="$failed shellcheck"
+printf 'check: bats with %s jobs\n' "$jobs"
+bats --jobs "$jobs" tests || failed="$failed bats"
+
+[ -z "$failed" ] || {
+  printf 'check: failed:%s\n' "$failed" >&2
+  exit 1
+}
+echo 'check: all passed'

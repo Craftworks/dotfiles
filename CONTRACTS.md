@@ -13,7 +13,11 @@
 
 ### テスト
 
-- 全テストはリポ直下の `bats tests` で走る。bats-core は開発時だけの依存で、インストーラの実行には要らない。
+- 自動の確認は、すべて `scripts/check` で走る: ShellCheck と、`tests/` の全テスト（bats、CPU の数だけ並列）。どれかが失敗しても残りを走らせ、非ゼロで終了する。確認を足すときはここに足す。
+- ShellCheck、bats-core、GNU parallel は開発時だけの依存で、インストーラの実行には要らない。`scripts/check` は、無ければ何も確かめずに止まり、入れ方を表示する。
+- ShellCheck の対象は、1 行目が `sh` か `bash` の shebang、または `# shellcheck shell=` のファイル。読み込まれるだけのシェルのファイルを足すときは、1 行目にこれを書く。ホームにリンクする bash の設定と `.bats` は対象外。
+- `scripts/check` 自体は、一時の git リポジトリと偽の `shellcheck`、`bats`、`parallel` で確かめる（`tests/check.bats`）。
+- CI（`.github/workflows/check.yml`）は、push のたびに macOS と Linux で `scripts/check` だけを走らせる。確認の中身を workflow に書かない。本物が要るテストのために、Neovim（両 OS）と tmux（Linux）はピンの版を `install.sh` で一時の `HOME` に入れ、macOS の tmux は Homebrew で入れる。action は commit SHA で、ランナーは版で指定する。
 - `install.sh` と `uninstall.sh` は別プロセスで一時の `HOME` を相手に実行し、終了ステータス、メッセージ、できたリンクとプロファイルファイルで確かめる。内部の関数は呼ばない。
 - ネットワーク、開発者の `HOME`、XDG ディレクトリ、`PATH` を持ち込まない。
 - vim-plug の取得、PlugInstall、`nvim/check-plugins.vim` はダウンロードと本物の Neovim が要るので手で確かめる。`bats` は偽の `plug.vim` と `nvim` で通す。
@@ -34,7 +38,7 @@
 - `tmux-project` は、リンク経由で別プロセスとして実行し、引数を記録して `list-sessions` にテストが決めたセッションを答える偽の `tmux` と、bare リポジトリと `~/.tmux-project-local` を置いた一時の `HOME` で確かめる（`tests/tmux-project.bats`）。ウィンドウに入力した ssh のコマンドは、リモートのコマンドを `sh` で実行する偽の `ssh` と、そのアカウントの偽の `tmux` で実行して確かめる。`tmux-project` にテスト用の切り替えは無く、最後の `exec tmux -CC attach` は本物の tmux に届かない。
 - `tmux-project` が作るセッション（iTerm2 のタブ、各ウィンドウの ssh と入る先のディレクトリ、Mission Control の Space の名前）は、変えるたびに手で確かめる。
 - このテストは開発者の新しい tmux で通るので、最低版より新しい構文は見逃す。`~/.tmux.conf` に新しい構文を使うときは、同じコミットで `install.sh` の macOS の最低版の確認を上げる。
-- 本物の ssh で入る Linux が要る確認は、`tests/e2e/server.sh` が起こす Debian 12 のコンテナで手で行う。受け口は `127.0.0.1` だけで、鍵だけで入れる。鍵はテスト専用で、実行するユーザーのホームに作り、リポには置かない（共有の作業ツリーでは、秘密鍵がほかのアカウントから読めることがある）。ホストのディレクトリはマウントしない。`bats tests` からは使わない。
+- 本物の ssh で入る Linux が要る確認は、`tests/e2e/server.sh` が起こす Debian 12 のコンテナで手で行う。受け口は `127.0.0.1` だけで、鍵だけで入れる。鍵はテスト専用で、実行するユーザーのホームに作り、リポには置かない（共有の作業ツリーでは、秘密鍵がほかのアカウントから読めることがある）。ホストのディレクトリはマウントしない。`scripts/check` からは使わない。
 
 ### プロファイルファイル
 
@@ -147,7 +151,7 @@ iTerm2 は 1 つのアカウントの tmux に `-CC` で接続し、ほかのア
 
 ### bash
 
-- **`.bashrc` のプロンプト**: `__git_ps1` が定義されているときだけ、`PS1` にブランチの表示（`$(__git_ps1)`）を入れる。定義するのは `~/.git-prompt.sh` で、リンクするのは `local` だけ。`portable` / `server` ではブランチ無しのプロンプトになり、エラーは出ない。
+- **`.bashrc` のプロンプト**: `__git_ps1` が定義されているときだけ、`PS1` にブランチの表示（`$(__git_ps1)`）を入れる。定義するのは `~/.git-prompt.sh` で、リンクするのは `local` だけ。`portable` / `server` では、システムの bash-completion が定義していない限りブランチ無しのプロンプトになり、エラーは出ない。
 - **`.bashrc-snowleopard`**: 自分の `PS1` に `$(__git_ps1)` を持つが、ガードしない。`.bashrc` が `.bashrc-darwin` 経由で読んだ後に `PS1` を代入し直すので、この `PS1` は使われない。
 
 ### PowerShell

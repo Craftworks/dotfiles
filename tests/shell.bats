@@ -55,6 +55,8 @@ nerd_font_after() {
 # bash settings, in a git repository, and prints what it shows as the prompt
 # plus any errors (both go to stderr). `portable` and `server` do not link
 # .git-prompt.sh; `local` does.
+# Without --noediting, readline hides the start of a prompt wider than the
+# terminal, which a long host name is enough for.
 prompt_of_bash() {
   local f
   for f in "$REPO"/.bashrc "$REPO"/.bashrc-* "$REPO"/.bash_aliases "$REPO"/.bash_aliases-*; do
@@ -64,14 +66,14 @@ prompt_of_bash() {
   git init -q -b trunk "$BATS_TEST_TMPDIR/work"
   cd "$BATS_TEST_TMPDIR/work"
   env -i HOME="$TEST_HOME" PATH="$(dirname "$(command -v git)"):/usr/bin:/bin" \
-    "$(command -v bash)" --rcfile "$TEST_HOME/.bashrc" -i <<<'exit' 2>&1
+    "$(command -v bash)" --noediting --rcfile "$TEST_HOME/.bashrc" -i <<<'exit' 2>&1
 }
 
 @test "bash without the git prompt helper shows no error in the prompt" {
   run prompt_of_bash
   [ "$status" -eq 0 ]
+  # The branch may still show: some systems define __git_ps1 themselves.
   case "$output" in *"command not found"*) false ;; esac
-  case "$output" in *"(trunk)"*) false ;; esac
   # the prompt itself is still shown, with the directory name
   case "$output" in *"work"*) ;; *) false ;; esac
 }
