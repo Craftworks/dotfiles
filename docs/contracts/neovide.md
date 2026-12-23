@@ -1,6 +1,6 @@
 # Neovide
 
-`download-neovide.sh` は、DMG の checksum 確認の後、マウントの前に、Neovide の設定の `neovim-bin` を固定版の Neovim にする。マウントで止まっても設定は残る。
+`install-neovide.sh` は、DMG の checksum 確認の後、マウントの前に、Neovide の設定の `neovim-bin` を固定版の Neovim にする。マウントで止まっても設定は残る。
 
 - **場所**: Finder から開いた Neovide が読む `$HOME/.config/neovide/config.toml`。GUI アプリはシェルの `XDG_CONFIG_HOME` を受け取らないので、`XDG_CONFIG_HOME` は無視する（`init.vim` の配置とは違う）。
 - **値**: `$HOME/.local/bin/nvim` を展開した絶対パス（Neovide は `~` も `$HOME` も展開しない）。Neovim がまだ無くても書く。
