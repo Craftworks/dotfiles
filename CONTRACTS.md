@@ -11,7 +11,7 @@
 | [testing.md](docs/contracts/testing.md) | `scripts/check`、`tests/`、`.github/workflows/`。ほかのパスの挙動を変えるときは、その道具の確かめ方（手で確かめる項目を含む）をここで探す |
 | [installer.md](docs/contracts/installer.md) | `install.sh`、`uninstall.sh`、`install-layout.sh`、`install-pins.env`、`Install-Dotfiles.ps1`。道具ごとの処理を触るときは、その道具の文書も読む |
 | [neovim.md](docs/contracts/neovim.md) | `nvim/`、`.gitconfig`（`core.editor`）、`Install-Dotfiles.ps1`、`.zshrc` と `.bashrc-darwin`（`LC_HAS_NERD_FONT`） |
-| [neovide.md](docs/contracts/neovide.md) | `download-neovide.sh`、`nvim/neovide.vim` |
+| [neovide.md](docs/contracts/neovide.md) | `install-neovide.sh`、`nvim/neovide.vim` |
 | [tmux.md](docs/contracts/tmux.md) | `.tmux.conf`、`tmux/`、`.tmux-project-local.example` |
 | [lazygit.md](docs/contracts/lazygit.md) | `lazygit/` |
 | [shell.md](docs/contracts/shell.md) | `.zshenv`、`.zprofile`、`.zshrc`、`.lscolors`、`.bash*`、`.git-prompt.sh`、`.git-completion.bash`、`powershell/`、`Install-Dotfiles.ps1` |
@@ -20,6 +20,7 @@
 
 - リポ内に symlink を置かない。ホームからリポ内ファイルへのリンクはインストーラが作る。
 - `.gitignore` はこのリポ専用で、`~/.gitignore` にリンクしない。
+- `.gitconfig` に名前とメールアドレス（`user.name`、`user.email`）を書かない。`local` の全アカウントが同じファイルを使うので、アカウントごとに git のユーザー別ファイル `~/.config/git/config` に書く（コマンドは [README.md](README.md)）。`~/.gitconfig` はリポ内へのリンクなので、`git config --global` での設定は案内しない。
 - マシン固有の上書きは gitignore 済みの `*-local` と `powershell/profile.local.ps1`。
 - スクリプトは、確かめられなかったこと（読めない、コマンドが失敗した）を失敗として扱い、「確かめた結果、違った」と区別する。警告だけで続けるのは、契約（この文書と `docs/contracts/`）がそう決めたものに限る。
 

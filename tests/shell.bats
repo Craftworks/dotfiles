@@ -49,6 +49,16 @@ nerd_font_after() {
   [ "$(nerd_font_after bash)" = unset ]
 }
 
+# link_bash_settings — links the bash settings into the throwaway HOME, without
+# the git prompt and completion helpers, which only `local` gets.
+link_bash_settings() {
+  local f
+  for f in "$REPO"/.bash_profile "$REPO"/.bashrc "$REPO"/.bashrc-* \
+    "$REPO"/.bash_aliases "$REPO"/.bash_aliases-*; do
+    ln -s "$f" "$TEST_HOME/$(basename "$f")"
+  done
+}
+
 # prompt_of_bash [with-git-prompt] — runs an interactive bash on the linked
 # bash settings, in a git repository, and prints what it shows as the prompt
 # plus any errors (both go to stderr). `portable` and `server` do not link
@@ -56,10 +66,7 @@ nerd_font_after() {
 # Without --noediting, readline hides the start of a prompt wider than the
 # terminal, which a long host name is enough for.
 prompt_of_bash() {
-  local f
-  for f in "$REPO"/.bashrc "$REPO"/.bashrc-* "$REPO"/.bash_aliases "$REPO"/.bash_aliases-*; do
-    ln -s "$f" "$TEST_HOME/$(basename "$f")"
-  done
+  link_bash_settings
   [ "${1-}" != with-git-prompt ] || ln -s "$REPO/.git-prompt.sh" "$TEST_HOME/.git-prompt.sh"
   git init -q -b trunk "$BATS_TEST_TMPDIR/work"
   cd "$BATS_TEST_TMPDIR/work"
@@ -80,4 +87,121 @@ prompt_of_bash() {
   run prompt_of_bash with-git-prompt
   [ "$status" -eq 0 ]
   assert_output_contains '(trunk)'
+}
+
+# in_bash <option> <command> — runs the command in an interactive bash started
+# with that option (-i, or -il for a login shell) on the linked bash settings.
+in_bash() {
+  time_limited env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin \
+    "$(command -v bash)" "$1" -c "$2" </dev/null
+}
+
+@test ".bashrc-local overrides a variable, an alias and the prompt" {
+  local option
+  link_bash_settings
+  cat >"$TEST_HOME/.bashrc-local" <<'EOF'
+HISTSIZE=42
+alias ll='echo mine'
+PS1='mine> '
+EOF
+
+  for option in -i -il; do
+    run in_bash "$option" 'printf "<%s>\n" "$HISTSIZE" "$(alias ll)" "$PS1"'
+    [ "$status" -eq 0 ]
+    assert_output_contains '<42>'
+    assert_output_contains "<alias ll='echo mine'>"
+    assert_output_contains '<mine> >'
+  done
+}
+
+@test "bash reads .bash_aliases exactly once on macOS and on Linux" {
+  local os
+  FAKE_BIN="$BATS_TEST_TMPDIR/bin"
+  mkdir "$FAKE_BIN"
+  link_bash_settings
+  rm "$TEST_HOME/.bash_aliases"
+  echo 'echo read >>~/reads' >"$TEST_HOME/.bash_aliases"
+
+  for os in Darwin Linux; do
+    fake_os "$os"
+    rm -f "$TEST_HOME/reads"
+    time_limited env -i HOME="$TEST_HOME" PATH="$FAKE_BIN:/usr/bin:/bin" \
+      "$(command -v bash)" -ic true </dev/null
+    diff <(echo read) "$TEST_HOME/reads"
+  done
+}
+
+@test "bash starts without an error when there is no .bashrc-local" {
+  local option
+  link_bash_settings
+
+  for option in -i -il; do
+    run in_bash "$option" '. ~/.bashrc'
+    [ "$status" -eq 0 ]
+    # Any complaint about the missing file would name it.
+    assert_output_lacks 'bashrc-local'
+  done
+}
+
+# skip_unless_homebrew_can_be_hidden — for the tests that call without_homebrew.
+skip_unless_homebrew_can_be_hidden() {
+  [ "$(uname -s)" = Darwin ] || skip 'Homebrew is hidden only on macOS'
+  [ -x /usr/bin/sandbox-exec ] || skip 'no sandbox-exec to hide Homebrew with'
+  [ ! -e /usr/local/bin/brew ] || skip 'Homebrew in /usr/local (Intel) is not hidden'
+}
+
+# without_homebrew <command> [<argument>...] — runs the command with TEST_HOME
+# as HOME where /opt/homebrew cannot be seen, as on a Mac without Homebrew. The
+# status is the command's, or 125 when Homebrew is still visible. Uses
+# time_limited: an interactive shell can wait for a terminal forever.
+# /etc/paths.d is hidden as a whole, because Homebrew's installer adds a file
+# there and path_helper complains about a single file it cannot read.
+without_homebrew() {
+  time_limited env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin \
+    /usr/bin/sandbox-exec -p '(version 1)
+      (allow default)
+      (deny file-read* process-exec
+        (subpath "/opt/homebrew")
+        (subpath "/private/etc/paths.d"))' \
+    /bin/sh -c '[ ! -e /opt/homebrew/bin/brew ] || {
+        echo "without_homebrew: Homebrew is visible in the sandbox" >&2
+        exit 125
+      }
+      exec "$@"' sh "$@"
+}
+
+# link_as_local — links the bash and zsh settings into TEST_HOME by running the
+# installer with the local profile. Neither setting downloads anything.
+link_as_local() {
+  echo local >"$TEST_HOME/.dotfiles-profile"
+  env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin "$REPO/install.sh" bash zsh </dev/null
+}
+
+@test "bash on a Mac without Homebrew shows the prompt and only warns that brew is missing" {
+  skip_unless_homebrew_can_be_hidden
+  link_as_local
+  git init -q -b trunk "$BATS_TEST_TMPDIR/work"
+  cd "$BATS_TEST_TMPDIR/work"
+
+  run without_homebrew /bin/bash --noediting -l -i <<<'exit'
+
+  [ "$status" -eq 0 ]
+  assert_output_contains '(trunk)'
+  assert_output_contains '[WARN] brew is not installed'
+  # The warning's second line has the command that installs Homebrew.
+  output="$(grep -v '^\[WARN\]' <<<"$output" | tr '[:upper:]' '[:lower:]')"
+  assert_output_lacks brew
+}
+
+@test "zsh on a Mac without Homebrew starts without errors and keeps it out of PATH" {
+  skip_unless_homebrew_can_be_hidden
+  link_as_local
+
+  run without_homebrew /bin/zsh -l -i -c 'print -r -- "PATH=$PATH"' </dev/null
+
+  [ "$status" -eq 0 ]
+  assert_output_lacks /opt/homebrew
+  # PATH is the only line: any other would be an error from the settings.
+  [ "${#lines[@]}" -eq 1 ]
+  [ "${output#PATH=}" != "$output" ]
 }

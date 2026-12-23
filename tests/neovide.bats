@@ -1,5 +1,5 @@
 #!/usr/bin/env bats
-# Runs download-neovide.sh as a separate process against a throwaway HOME.
+# Runs install-neovide.sh as a separate process against a throwaway HOME.
 # Assertions are on exit status, messages and the Neovide config file.
 #
 # The fake pgrep reports Neovide running, which stops every run after the config
@@ -24,9 +24,9 @@ setup() {
   fake_command curl 'exit 7'
 }
 
-download_neovide() {
+install_neovide() {
   env -i HOME="$TEST_HOME" XDG_CONFIG_HOME="$TEST_XDG" TMPDIR="$BATS_TEST_TMPDIR/tmp" \
-    PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/download-neovide.sh" "$@" </dev/null
+    PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install-neovide.sh" "$@" </dev/null
 }
 
 # The run reached the mount step and stopped there, i.e. the config step
@@ -39,13 +39,13 @@ assert_stopped_at_mount() {
 # The comment and the line the script adds.
 added_block() {
   printf '%s\n' \
-    '# Added by dotfiles (download-neovide.sh) so Neovide starts the pinned Neovim.' \
+    '# Added by dotfiles (install-neovide.sh) so Neovide starts the pinned Neovim.' \
     '# To opt out, comment out the next line; it will then not be added again.' \
     "$EXPECTED_LINE"
 }
 
 @test "without a config file, one naming the pinned Neovim is created" {
-  run download_neovide
+  run install_neovide
 
   assert_stopped_at_mount
   diff <(added_block) "$CONFIG"
@@ -66,7 +66,7 @@ assert_config_unchanged() {
 @test "an active neovim-bin with the expected value is left as it is" {
   write_config "$EXPECTED_LINE" '[font]' 'size = 14'
 
-  run download_neovide
+  run install_neovide
 
   assert_stopped_at_mount
   assert_config_unchanged
@@ -75,7 +75,7 @@ assert_config_unchanged() {
 @test "an active neovim-bin with another value is kept and both values are printed" {
   write_config 'neovim-bin = "/opt/homebrew/bin/nvim" # mine'
 
-  run download_neovide
+  run install_neovide
 
   assert_stopped_at_mount
   assert_config_unchanged
@@ -86,7 +86,7 @@ assert_config_unchanged() {
 @test "a commented-out neovim-bin opts out" {
   write_config '# neovim-bin = "/usr/local/bin/nvim"' '[font]' 'size = 14'
 
-  run download_neovide
+  run install_neovide
 
   assert_stopped_at_mount
   assert_config_unchanged
@@ -95,25 +95,25 @@ assert_config_unchanged() {
 @test "a config without neovim-bin gets it above the first table, the rest unchanged" {
   write_config '[font]' 'size = 14'
 
-  run download_neovide
+  run install_neovide
 
   assert_stopped_at_mount
   diff <(added_block; echo; cat "$BATS_TEST_TMPDIR/before") "$CONFIG"
 }
 
 @test "re-running leaves the config it wrote unchanged" {
-  run download_neovide
+  run install_neovide
   assert_stopped_at_mount
   cp "$CONFIG" "$BATS_TEST_TMPDIR/before"
 
-  run download_neovide
+  run install_neovide
 
   assert_stopped_at_mount
   assert_config_unchanged
 }
 
 @test "XDG_CONFIG_HOME is ignored" {
-  run download_neovide
+  run install_neovide
 
   assert_stopped_at_mount
   [ -f "$CONFIG" ]
@@ -126,7 +126,7 @@ assert_config_unchanged() {
   mkdir -p "$(dirname "$CONFIG")"
   ln -s "$target" "$CONFIG"
 
-  run download_neovide
+  run install_neovide
 
   assert_stopped_at_mount
   [ "$(readlink "$CONFIG")" = "$target" ]
@@ -139,7 +139,7 @@ assert_write_failure() {
   [ "$status" -ne 0 ]
   assert_output_contains "stopped — could not write $CONFIG"
   assert_output_contains "$1"
-  assert_output_contains 're-run ./download-neovide.sh'
+  assert_output_contains 're-run ./install-neovide.sh'
   assert_output_lacks 'Neovide is running'
 }
 
@@ -147,7 +147,7 @@ assert_write_failure() {
   write_config '[font]'
   chmod 500 "$(dirname "$CONFIG")"
 
-  run download_neovide
+  run install_neovide
   chmod 700 "$(dirname "$CONFIG")"
 
   assert_write_failure 'Permission denied'
@@ -157,7 +157,7 @@ assert_write_failure() {
 @test "a config directory that cannot be created stops the run" {
   touch "$TEST_HOME/.config"
 
-  run download_neovide
+  run install_neovide
 
   assert_write_failure 'Not a directory'
 }
@@ -166,7 +166,7 @@ assert_write_failure() {
   write_config '# neovim-bin = "/mine"'
   chmod 000 "$CONFIG"
 
-  run download_neovide
+  run install_neovide
   chmod 644 "$CONFIG"
 
   assert_write_failure 'not a readable file'
@@ -176,7 +176,7 @@ assert_write_failure() {
 @test "a config path that is a directory stops the run" {
   mkdir -p "$CONFIG"
 
-  run download_neovide
+  run install_neovide
 
   assert_write_failure 'not a readable file'
   [ -z "$(ls -A "$CONFIG")" ]
