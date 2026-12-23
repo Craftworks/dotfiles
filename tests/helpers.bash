@@ -34,8 +34,9 @@ pin() {
 
 # time_limited <command> [<argument>...] — runs the command and returns its exit
 # status. One that has not ended after 10 seconds is killed, and the status is
-# 124. For editors, which can wait for input forever. Perl, because macOS has no
-# timeout command, and a timer inside the editor does not fire while it is busy.
+# 124. For programs that can wait for input forever: editors and interactive
+# shells. Perl, because macOS has no timeout command, and a timer inside an
+# editor does not fire while it is busy.
 time_limited() {
   perl -e '
     my $pid = fork // die "time_limited: cannot fork: $!\n";
