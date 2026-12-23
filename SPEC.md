@@ -15,7 +15,7 @@ Craftworks の個人用 dotfiles です。自分の Mac / Windows / Linux サー
 | プロファイル | Linux | macOS | Windows |
 |--------------|-------|-------|---------|
 | `portable` | 最小限の shell 設定（bash / zsh）、Neovim（プラグインなし） | 同左 | PowerShell profile、Neovim（プラグインなし） |
-| `local` | shell 設定（bash / zsh）、git、tmux、lazygit、Neovim + プラグイン | shell 設定（bash / zsh。brew / muse / Claude 関連を含む）、git、tmux、lazygit、Neovim + プラグイン、Nerd Font、Neovide（任意） | PowerShell profile、git、Neovim + プラグイン |
+| `local` | shell 設定（bash / zsh）、git、tmux、lazygit、Neovim + プラグイン | shell 設定（bash / zsh。brew / muse / Claude 関連を含む）、git、tmux、lazygit、Neovim + プラグイン、Nerd Font、Neovide（任意） | PowerShell profile、git（未実装、[#135](https://github.com/Craftworks/dotfiles/issues/135)）、Neovim + プラグイン |
 | `server` | tmux、lazygit、最小限の bash、Neovim + プラグイン | 選べません | 選べません |
 
 選んだプロファイルは `~/.dotfiles-profile` に保存され、Neovim の設定もこれを読みます。
