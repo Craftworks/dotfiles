@@ -247,6 +247,8 @@ assert_portable_install() {
   [ "$status" -eq 0 ]
   diff <(printf '%s\n' .lscolors .zprofile .zshenv .zshrc) <(home_links)
   diff <(echo portable) "$PROFILE"
+  assert_output_lacks 'Select profile:'
+  assert_output_contains 'using saved profile=portable'
   assert_output_contains 'installed settings: zsh'
   assert_output_contains 'ensure Neovim — skipped (nvim not named)'
   assert_output_contains 'vim-plug and Neovim plugins — skipped (nvim not named)'
@@ -323,31 +325,6 @@ assert_portable_install() {
     .git-completion.bash .git-prompt.sh .gitconfig) <(home_links)
 }
 
-@test "screen is rejected as an unknown setting" {
-  fake_os Linux
-  echo server >"$PROFILE"
-
-  run install_named screen
-
-  [ "$status" -ne 0 ]
-  assert_output_contains "'screen' is not a setting name; use one of: bash zsh tmux lazygit git nvim (see"
-  assert_output_contains 'Nothing was changed'
-  [ -z "$(home_links)" ]
-  diff <(echo server) "$PROFILE"
-}
-
-@test "cursor is rejected as an unknown setting" {
-  echo local >"$PROFILE"
-
-  run install_named cursor
-
-  [ "$status" -ne 0 ]
-  assert_output_contains "'cursor' is not a setting name; use one of: bash zsh tmux lazygit git nvim (see"
-  assert_output_contains 'Nothing was changed'
-  [ -z "$(home_links)" ]
-  diff <(echo local) "$PROFILE"
-}
-
 @test "--help and -h list the settings and change nothing" {
   local flag setting
   for flag in --help -h; do
@@ -362,14 +339,19 @@ assert_portable_install() {
 }
 
 @test "an unknown name stops the run even when other names are valid" {
+  local name
   echo portable >"$PROFILE"
 
-  run install_named zsh vim
+  # screen and cursor were settings once; vim never was.
+  for name in screen cursor vim; do
+    run install_named zsh "$name"
 
-  [ "$status" -ne 0 ]
-  assert_output_contains "'vim' is not a setting name; use one of: bash zsh tmux lazygit git nvim (see"
-  assert_output_contains 'Nothing was changed'
-  [ -z "$(home_links)" ]
+    [ "$status" -ne 0 ]
+    assert_output_contains "'$name' is not a setting name; use one of: bash zsh tmux lazygit git nvim (see"
+    assert_output_contains 'Nothing was changed'
+    diff <(echo .dotfiles-profile) <(ls -A "$TEST_HOME")
+    diff <(echo portable) "$PROFILE"
+  done
 }
 
 @test "a name the profile does not include stops the run even when others are included" {
@@ -470,17 +452,6 @@ assert_portable_install() {
   assert_output_contains 'profile server is only allowed on linux (detected OS=darwin)'
   assert_output_contains 're-run and choose portable or local. Nothing was changed'
   [ -z "$(ls -A "$TEST_HOME")" ]
-}
-
-@test "a run that names settings after the first one does not prompt" {
-  run install_named_answering portable zsh
-  [ "$status" -eq 0 ]
-
-  run install_named bash
-
-  [ "$status" -eq 0 ]
-  assert_output_lacks 'Select profile:'
-  assert_output_contains 'using saved profile=portable'
 }
 
 @test "a profile prompt with no input left stops the run and changes nothing" {
