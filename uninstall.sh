@@ -62,21 +62,53 @@ dotfiles_leave_unreadable() {
   UNREADABLE=$((UNREADABLE + 1))
 }
 
-# dotfiles_plan_home_links <os> <settings> — of every profile, because the saved
-# one may have changed since a link was made.
-dotfiles_plan_home_links() {
-  local profile home rel seen=$'\n'
-  while IFS=$'\t' read -r _ home rel; do
-    [[ "$seen" != *$'\n'"$home"$'\n'* ]] || continue
-    seen="$seen$home"$'\n'
-    if dotfiles_link_is_to "$home" "${DOTFILES_ROOT}/${rel}"; then
-      REMOVE+=("link"$'\t'"$home")
-    else
-      dotfiles_leave_other "$home" "a link to ${DOTFILES_ROOT}/${rel}"
-    fi
-  done < <(for profile in $ALL_PROFILES; do
+# dotfiles_every_link <os> <settings> — dotfiles_plan_links for every profile,
+# because the saved one may have changed since a link was made; each line once.
+dotfiles_every_link() {
+  local profile
+  for profile in $ALL_PROFILES; do
     dotfiles_plan_links "$profile" "$1" "$2"
-  done)
+  done | awk '!seen[$0]++'
+}
+
+# dotfiles_other_setting_using <home path> <os> <settings> — prints a setting that is not
+# one of these, needs the link at that path too, and is installed: another of its
+# links is in place. Prints nothing when there is none.
+dotfiles_other_setting_using() {
+  local other home rel needs installed
+  for other in $ALL_SETTINGS; do
+    ! dotfiles_has_word "$3" "$other" || continue
+    needs=0 installed=0
+    while IFS=$'\t' read -r _ home rel; do
+      if [[ "$home" == "$1" ]]; then
+        needs=1
+      elif dotfiles_link_is_to "$home" "${DOTFILES_ROOT}/${rel}"; then
+        installed=1
+      fi
+    done < <(dotfiles_every_link "$2" "$other")
+    if [[ "$needs" -eq 1 && "$installed" -eq 1 ]]; then
+      printf '%s\n' "$other"
+      return 0
+    fi
+  done
+}
+
+# dotfiles_plan_home_links <os> <settings> — our links of these settings, except
+# one that another installed setting still needs.
+dotfiles_plan_home_links() {
+  local home rel other
+  while IFS=$'\t' read -r _ home rel; do
+    if ! dotfiles_link_is_to "$home" "${DOTFILES_ROOT}/${rel}"; then
+      dotfiles_leave_other "$home" "a link to ${DOTFILES_ROOT}/${rel}"
+      continue
+    fi
+    other="$(dotfiles_other_setting_using "$home" "$1" "$2")"
+    if [[ -n "$other" ]]; then
+      dotfiles_leave "$home" "the $other setting uses it too"
+    else
+      REMOVE+=("link"$'\t'"$home")
+    fi
+  done < <(dotfiles_every_link "$1" "$2")
 }
 
 # dotfiles_plan_unpacked <os> <settings> — the links, then every version.

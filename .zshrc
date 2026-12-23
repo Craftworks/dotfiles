@@ -76,17 +76,46 @@ autoload -Uz compinit
 compinit -i
 zstyle ':completion:*' list-colors ${(s.:.)LS_COLORS}
 
-# Prompt: user@host:dir (branch)%  — the % turns red after a failing command.
+# Finds the files of the installed git, and sets the marks of the prompt.
+[[ -r ~/.git-files.sh ]] && source ~/.git-files.sh
+
+# Settled once, here: looking for git at each prompt would slow it down. Without
+# ~/.git-files.sh, take git to be there, as vcs_info does.
+_dotfiles_prompt_git=1
+if (( $+functions[_dotfiles_has_git] )); then
+  if ! _dotfiles_has_git; then
+    _dotfiles_prompt_git=0
+  elif (( ! $+functions[__git_ps1] )) && _dotfiles_file=$(_dotfiles_git_file prompt); then
+    source "$_dotfiles_file"
+  fi
+  unset _dotfiles_file
+fi
+
+# Prompt: user@host:dir (branch marks)%  — the % turns red after a failing
+# command. The branch comes from __git_ps1, or from vcs_info, without marks, when
+# the installed git has no __git_ps1. Without a git that can be run neither is
+# called: vcs_info too would run the stub that _dotfiles_has_git avoids.
 # PROMPT is rebuilt in precmd rather than using prompt_subst, so `$(...)` in a
 # branch name is never run. A branch name may also contain `%`, which the prompt
 # would read as an escape (`%{...%}` reaches the terminal), so it is doubled.
+# In zsh __git_ps1 has already doubled the % of its untracked mark, but not one in
+# a branch name; undoing that first costs a name with %% one of them.
 autoload -Uz vcs_info add-zsh-hook
 zstyle ':vcs_info:*' enable git
 zstyle ':vcs_info:git:*' formats ' (%b)'
 zstyle ':vcs_info:git:*' actionformats ' (%b|%a)'
 _dotfiles_prompt() {
-  vcs_info
-  PROMPT="%F{245}%n@%m%f:%B%F{31}%1~%f%b%F{173}${vcs_info_msg_0_//\%/%%}%f%(?..%F{red})%#%f "
+  local branch=
+  if (( ! _dotfiles_prompt_git )); then
+    :
+  elif (( $+functions[__git_ps1] )); then
+    branch=$(__git_ps1)
+    branch=${branch//\%\%/%}
+  else
+    vcs_info
+    branch=$vcs_info_msg_0_
+  fi
+  PROMPT="%F{245}%n@%m%f:%B%F{31}%1~%f%b%F{173}${branch//\%/%%}%f%(?..%F{red})%#%f "
 }
 add-zsh-hook precmd _dotfiles_prompt
 

@@ -25,7 +25,7 @@ setup() {
 # linked.
 assert_local_links_without_tmux_binary() {
   diff <(printf '%s\n' .bash_aliases .bash_aliases-darwin .bash_profile .bashrc .bashrc-darwin \
-    .git-completion.bash .git-prompt.sh .gitconfig .local/bin/tmux-project .lscolors .tmux.conf \
+    .git-files.sh .gitconfig .local/bin/tmux-project .lscolors .tmux.conf \
     .zprofile .zshenv .zshrc) <(home_links)
 }
 

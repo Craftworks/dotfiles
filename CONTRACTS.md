@@ -14,7 +14,7 @@
 | [neovide.md](docs/contracts/neovide.md) | `install-neovide.sh`、`nvim/neovide.vim` |
 | [tmux.md](docs/contracts/tmux.md) | `.tmux.conf`、`tmux/`、`.tmux-project-local.example` |
 | [lazygit.md](docs/contracts/lazygit.md) | `lazygit/` |
-| [shell.md](docs/contracts/shell.md) | `.zshenv`、`.zprofile`、`.zshrc`、`.lscolors`、`.bash*`、`.git-prompt.sh`、`.git-completion.bash`、`powershell/`、`Install-Dotfiles.ps1` |
+| [shell.md](docs/contracts/shell.md) | `.zshenv`、`.zprofile`、`.zshrc`、`.lscolors`、`.bash*`、`.git-files.sh`、`powershell/`、`Install-Dotfiles.ps1` |
 
 ## リポジトリ
 
