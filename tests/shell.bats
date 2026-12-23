@@ -59,6 +59,15 @@ link_bash_settings() {
   done
 }
 
+# enter_git_repository — makes an empty git repository with the branch trunk,
+# with nothing of the developer's git config or environment, and changes to its
+# directory, work.
+enter_git_repository() {
+  env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin \
+    "$(command -v git)" init -q -b trunk "$BATS_TEST_TMPDIR/work"
+  cd "$BATS_TEST_TMPDIR/work"
+}
+
 # prompt_of_bash [with-git-prompt] — runs an interactive bash on the linked
 # bash settings, in a git repository, and prints what it shows as the prompt
 # plus any errors (both go to stderr). `portable` and `server` do not link
@@ -68,8 +77,7 @@ link_bash_settings() {
 prompt_of_bash() {
   link_bash_settings
   [ "${1-}" != with-git-prompt ] || ln -s "$REPO/.git-prompt.sh" "$TEST_HOME/.git-prompt.sh"
-  git init -q -b trunk "$BATS_TEST_TMPDIR/work"
-  cd "$BATS_TEST_TMPDIR/work"
+  enter_git_repository
   env -i HOME="$TEST_HOME" PATH="$(dirname "$(command -v git)"):/usr/bin:/bin" \
     "$(command -v bash)" --noediting --rcfile "$TEST_HOME/.bashrc" -i <<<'exit' 2>&1
 }
@@ -180,8 +188,7 @@ link_as_local() {
 @test "bash on a Mac without Homebrew shows the prompt and only warns that brew is missing" {
   skip_unless_homebrew_can_be_hidden
   link_as_local
-  git init -q -b trunk "$BATS_TEST_TMPDIR/work"
-  cd "$BATS_TEST_TMPDIR/work"
+  enter_git_repository
 
   run without_homebrew /bin/bash --noediting -l -i <<<'exit'
 
