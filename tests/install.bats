@@ -54,8 +54,8 @@ assert_portable_install() {
     [ "$(readlink "$TEST_HOME/$rel")" = "$REPO/$rel" ]
   done
   [ "$(readlink "$TEST_HOME/.config/nvim/init.vim")" = "$REPO/nvim/init.vim" ]
-  [ "$(readlink "$TEST_HOME/.local/bin/nvim")" = "$NVIM_BIN" ]
-  [ "$(readlink "$TEST_HOME/.local/bin/vi")" = "$NVIM_BIN" ]
+  assert_link nvim "$NVIM_BIN"
+  assert_link vi "$NVIM_BIN"
 
   diff <(echo portable) "$PROFILE"
 }
@@ -292,7 +292,7 @@ assert_portable_install() {
 
   [ "$status" -ne 0 ]
   assert_output_contains "'vim' is not a setting name"
-  ! grep -qF 'Select profile:' <<<"$output" || false
+  assert_output_lacks 'Select profile:'
   [ -z "$(ls -A "$TEST_HOME")" ]
 }
 
@@ -321,7 +321,7 @@ assert_portable_install() {
   run install_named bash
 
   [ "$status" -eq 0 ]
-  ! grep -qF 'Select profile:' <<<"$output" || false
+  assert_output_lacks 'Select profile:'
   assert_output_contains 'using saved profile=portable'
 }
 
@@ -620,7 +620,7 @@ assert_no_font_step() {
   [ "$status" -eq 0 ]
   diff <(printf '%s\n' .local/bin/tmux-project .tmux.conf) <(home_links)
   [ "$(readlink "$TEST_HOME/.tmux.conf")" = "$REPO/.tmux.conf" ]
-  [ "$(readlink "$TEST_HOME/.local/bin/tmux-project")" = "$REPO/tmux/tmux-project" ]
+  assert_link tmux-project "$REPO/tmux/tmux-project"
   assert_output_lacks 'brew'
   assert_output_contains 'complete — profile=local os=darwin'
 }
@@ -713,7 +713,7 @@ assert_pinned_tmux() {
   grep -qF "/tmux/tmux-builds/releases/download/v$TMUX_VERSION/tmux-$TMUX_VERSION-linux-$1.tar.gz" "$CURL_LOG"
   [ -x "$TMUX_DIR/tmux" ]
   diff <(printf '%s\n' .local/bin/tmux .tmux.conf) <(home_links)
-  [ "$(readlink "$TEST_HOME/.local/bin/tmux")" = "$TMUX_DIR/tmux" ]
+  assert_link tmux "$TMUX_DIR/tmux"
   [ "$(readlink "$TEST_HOME/.tmux.conf")" = "$REPO/.tmux.conf" ]
 }
 
@@ -748,7 +748,7 @@ assert_pinned_tmux() {
   [ "$status" -eq 0 ]
   [ ! -e "$CURL_LOG" ]
   assert_output_contains "reusing earlier unpack at $TMUX_DIR"
-  [ "$(readlink "$TEST_HOME/.local/bin/tmux")" = "$TMUX_DIR/tmux" ]
+  assert_link tmux "$TMUX_DIR/tmux"
 }
 
 @test "tmux on Linux stops on a sha256 mismatch and places nothing" {
@@ -793,7 +793,7 @@ assert_pinned_lazygit() {
   grep -qF "/jesseduffield/lazygit/releases/download/v$LAZYGIT_VERSION/lazygit_${LAZYGIT_VERSION}_$1.tar.gz" "$CURL_LOG"
   [ -x "$LAZYGIT_DIR/lazygit" ]
   diff <(printf '%s\n' "$2" .local/bin/lazygit | LC_ALL=C sort) <(home_links)
-  [ "$(readlink "$TEST_HOME/.local/bin/lazygit")" = "$LAZYGIT_DIR/lazygit" ]
+  assert_link lazygit "$LAZYGIT_DIR/lazygit"
   [ "$(readlink "$TEST_HOME/$2")" = "$REPO/lazygit/config.yml" ]
 }
 
@@ -911,10 +911,10 @@ assert_server_install() {
   done
   [ "$(readlink "$TEST_HOME/.config/lazygit/config.yml")" = "$REPO/lazygit/config.yml" ]
   [ "$(readlink "$TEST_HOME/.config/nvim/init.vim")" = "$REPO/nvim/init.vim" ]
-  [ "$(readlink "$TEST_HOME/.local/bin/nvim")" = "$NVIM_BIN" ]
-  [ "$(readlink "$TEST_HOME/.local/bin/vi")" = "$NVIM_BIN" ]
-  [ "$(readlink "$TEST_HOME/.local/bin/tmux")" = "$TMUX_DIR/tmux" ]
-  [ "$(readlink "$TEST_HOME/.local/bin/lazygit")" = "$LAZYGIT_DIR/lazygit" ]
+  assert_link nvim "$NVIM_BIN"
+  assert_link vi "$NVIM_BIN"
+  assert_link tmux "$TMUX_DIR/tmux"
+  assert_link lazygit "$LAZYGIT_DIR/lazygit"
   diff <(echo server) "$PROFILE"
 }
 

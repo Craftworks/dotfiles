@@ -5,6 +5,7 @@
 # a test sets, so no tmux server is started or reached.
 
 setup() {
+  load helpers
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   TEST_HOME="$BATS_TEST_TMPDIR/home"
   FAKE_BIN="$BATS_TEST_TMPDIR/bin"
@@ -15,16 +16,12 @@ setup() {
   ln -s "$REPO/tmux/tmux-project" "$TEST_HOME/.local/bin/tmux-project"
 
   # list-sessions fails as tmux does with no server, unless sessions are set.
-  cat >"$FAKE_BIN/tmux" <<EOF
-#!/bin/sh
-echo "\$*" >>'$TMUX_LOG'
-if [ "\$1" = list-sessions ]; then
+  fake_command tmux "echo \"\$*\" >>'$TMUX_LOG'
+if [ \"\$1\" = list-sessions ]; then
   [ -f '$SESSIONS' ] || { echo 'no server running' >&2; exit 1; }
   cat '$SESSIONS'
 fi
-exit 0
-EOF
-  chmod +x "$FAKE_BIN/tmux"
+exit 0"
 }
 
 # sessions <name>... — the sessions the fake tmux server has.
@@ -59,13 +56,6 @@ tmux_project() {
   shift
   env -i HOME="$TEST_HOME" PATH="$TEST_HOME/.local/bin:$FAKE_BIN:/usr/bin:/bin" \
     tmux-project "$@" <<<"$answer"
-}
-
-assert_output_contains() {
-  grep -qF -- "$1" <<<"$output" || {
-    printf 'missing from output: %s\n--- output ---\n%s\n' "$1" "$output"
-    return 1
-  }
 }
 
 # No tmux call other than list-sessions.
@@ -218,7 +208,7 @@ EOF
 
   [ "$status" -eq 0 ]
   diff <(echo 'list-sessions -F #{session_name}'; expected_new_session beta) "$TMUX_LOG"
-  [ -z "$(grep -F 'Number:' <<<"$output")" ]
+  assert_output_lacks 'Number:'
 }
 
 @test "tmux-project <project> attaches an existing session" {

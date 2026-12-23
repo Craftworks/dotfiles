@@ -5,6 +5,7 @@
 # listed in setup, so a tool a test removes is missing on every machine.
 
 setup() {
+  load helpers
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   WORK="$BATS_TEST_TMPDIR/repo"
   FAKE_BIN="$BATS_TEST_TMPDIR/bin"
@@ -18,8 +19,7 @@ setup() {
 
   local program
   for program in bash dirname getconf git; do
-    printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v "$program")" >"$FAKE_BIN/$program"
-    chmod +x "$FAKE_BIN/$program"
+    fake_command "$program" "exec '$(command -v "$program")' \"\$@\""
   done
   fake_command shellcheck "printf '%s\n' \"\$@\" >'$SHELLCHECK_LOG'"
   fake_command bats "printf '%s\n' \"\$*\" >'$BATS_LOG'"
@@ -30,22 +30,8 @@ setup() {
   git -C "$WORK" add .
 }
 
-fake_command() {
-  printf '#!/bin/sh\n%s\n' "$2" >"$FAKE_BIN/$1"
-  chmod +x "$FAKE_BIN/$1"
-}
-
 check() {
   env -i HOME="$HOME" PATH="$FAKE_BIN" "$WORK/scripts/check" </dev/null
-}
-
-# Plain [ ] and grep throughout: on bash 3.2 a failing [[ ]] in the middle of
-# a test does not fail it.
-assert_output_contains() {
-  grep -qF -- "$1" <<<"$output" || {
-    printf 'missing from output: %s\n--- output ---\n%s\n' "$1" "$output"
-    return 1
-  }
 }
 
 @test "every shell script and sourced helper is linted, tracked or not" {

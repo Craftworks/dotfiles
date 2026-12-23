@@ -3,6 +3,7 @@
 # are on the environment the shell ends up with.
 
 setup() {
+  load helpers
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   TEST_HOME="$BATS_TEST_TMPDIR/home"
   mkdir "$TEST_HOME"
@@ -20,9 +21,6 @@ nerd_font_after() {
   env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin "$@" "$(command -v "$shell")" -c \
     'source "$0" >/dev/null 2>&1; printf "%s\n" "${LC_HAS_NERD_FONT-unset}"' "$rc"
 }
-
-# Plain [ ] throughout: on bash 3.2 a failing [[ ]] in the middle of a test
-# does not fail it.
 
 @test "macOS local shells set LC_HAS_NERD_FONT=1" {
   [ "$(uname -s)" = Darwin ] || skip "the shells read the real OS"
@@ -73,13 +71,13 @@ prompt_of_bash() {
   run prompt_of_bash
   [ "$status" -eq 0 ]
   # The branch may still show: some systems define __git_ps1 themselves.
-  case "$output" in *"command not found"*) false ;; esac
+  assert_output_lacks 'command not found'
   # the prompt itself is still shown, with the directory name
-  case "$output" in *"work"*) ;; *) false ;; esac
+  assert_output_contains 'work'
 }
 
 @test "bash with the git prompt helper shows the branch in the prompt" {
   run prompt_of_bash with-git-prompt
   [ "$status" -eq 0 ]
-  case "$output" in *"(trunk)"*) ;; *) false ;; esac
+  assert_output_contains '(trunk)'
 }
