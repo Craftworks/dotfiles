@@ -19,7 +19,7 @@
 - ファイルツリーの挙動（`nvim/tree.lua`）も、ピンした Neovim とプラグインが要るので手で確かめる。
 - mini.diff と Neogit のキー（`nvim/git.lua`。`<Space>d`、`<Space>g`、mini.diff の既定のキー）も同じ理由で、ピンを変えるたびに手で確かめる。
 - シェルの起動ファイルが決める環境変数と bash のプロンプトは、一時の `HOME` を相手に読み込ませて確かめる（`tests/shell.bats`）。
-- `download-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
+- `install-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
 - Linux の tmux の取得は、フォントと同じく、テストが作る、`tmux` 1 ファイルだけのアーカイブを返す偽のダウンロード、本物の `tar`、OS とアーキテクチャを返す偽の `uname` で確かめる。macOS の確認は偽の `tmux -V` で確かめる。
 - 実物の tmux-builds のダウンロードは、ピンを変えるたびに手で確かめる: すべてのアーキテクチャで、アーカイブの sha256 がピンと一致し、中身が `tmux` 1 ファイルであること。
 - lazygit の取得も同じく、テストが作る、`LICENSE`、`README.md`、`lazygit` のアーカイブを返す偽のダウンロード、本物の `tar`、偽の `uname` で確かめる。git の版の警告は偽の `git --version` で確かめる。
