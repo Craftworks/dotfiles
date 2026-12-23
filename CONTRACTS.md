@@ -1,6 +1,6 @@
 # CONTRACTS.md
 
-インストーラと設定の実装の契約。この文書にあるのはリポジトリ全体の規則と索引で、道具ごとの契約は [docs/contracts/](docs/contracts/) にある。用語は [GLOSSARY.md](GLOSSARY.md)、決定の理由は [docs/adr/](docs/adr/)、やらないことは [.out-of-scope/](.out-of-scope/)、進捗は GitHub Issues にある。
+インストーラと設定の実装の契約。この文書にあるのはリポジトリ全体の規則、ピン留め、索引で、道具ごとの契約は [docs/contracts/](docs/contracts/) にある。用語は [GLOSSARY.md](GLOSSARY.md)、決定の理由は [docs/adr/](docs/adr/)、やらないことは [.out-of-scope/](.out-of-scope/)、進捗は GitHub Issues にある。
 
 ## 索引
 
@@ -8,9 +8,9 @@
 
 | 文書 | パス |
 |------|------|
-| [testing.md](docs/contracts/testing.md) | `scripts/check`、`tests/`、`.github/workflows/`。手で確かめる項目もここにあるので、挙動を変えるときはどのパスでも読む |
+| [testing.md](docs/contracts/testing.md) | `scripts/check`、`tests/`、`.github/workflows/`。ほかのパスの挙動を変えるときは、その道具の確かめ方（手で確かめる項目を含む）をここで探す |
 | [installer.md](docs/contracts/installer.md) | `install.sh`、`uninstall.sh`、`install-layout.sh`、`install-pins.env`、`Install-Dotfiles.ps1`。道具ごとの処理を触るときは、その道具の文書も読む |
-| [neovim.md](docs/contracts/neovim.md) | `nvim/`、`.gitconfig`（`core.editor`）、`Install-Dotfiles.ps1`、シェルの設定の `LC_HAS_NERD_FONT` |
+| [neovim.md](docs/contracts/neovim.md) | `nvim/`、`.gitconfig`（`core.editor`）、`Install-Dotfiles.ps1`、`.zshrc` と `.bashrc-darwin`（`LC_HAS_NERD_FONT`） |
 | [neovide.md](docs/contracts/neovide.md) | `download-neovide.sh`、`nvim/neovide.vim` |
 | [tmux.md](docs/contracts/tmux.md) | `.tmux.conf`、`tmux/`、`.tmux-project-local.example` |
 | [lazygit.md](docs/contracts/lazygit.md) | `lazygit/` |
