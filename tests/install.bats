@@ -24,6 +24,17 @@ install_named_answering() {
     PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" "$@" <<<"$answer"
 }
 
+# assert_step_outcome <step number> done|skipped|stopped — the step ended with this
+# outcome, reported once, and with no other.
+assert_step_outcome() {
+  local outcomes
+  outcomes="$(sed -nE "s#.*step $1/5 .* — (done|skipped) .*#\1#p; s#.*stopped at step $1/5 .*#stopped#p" <<<"$output")"
+  [ "$outcomes" = "$2" ] || {
+    printf 'step %s/5 ended with: %s, expected %s\n--- output ---\n%s\n' "$1" "${outcomes:-nothing}" "$2" "$output"
+    return 1
+  }
+}
+
 PORTABLE_DARWIN_DOTFILES='.bash_aliases
 .bash_aliases-darwin
 .bash_profile
@@ -100,18 +111,102 @@ assert_portable_install() {
   assert_portable_install "$PORTABLE_DARWIN_DOTFILES"
 }
 
-@test "a conflicting file in HOME stops the run with no dotfile linked" {
-  fake_pinned_nvim
+@test "a conflicting file in HOME stops the run before anything is downloaded or changed" {
+  fake_command curl "touch '$BATS_TEST_TMPDIR/curl-ran'; exit 7"
   echo 'my own zshrc' >"$TEST_HOME/.zshrc"
 
   run install_answering portable
 
   [ "$status" -ne 0 ]
   assert_output_contains "link $TEST_HOME/.zshrc: conflict"
-  assert_output_contains 'aborting (no changes)'
+  assert_output_contains 'move it away and re-run'
+  assert_output_contains 'Nothing was changed'
+  diff <(echo .zshrc) <(ls -A "$TEST_HOME")
   diff <(echo 'my own zshrc') "$TEST_HOME/.zshrc"
-  # The Neovim links and the profile file are in place before the links are
-  # checked, so both stay.
+  [ ! -e "$BATS_TEST_TMPDIR/curl-ran" ]
+}
+
+@test "a conflict leaves an existing profile file unchanged when another profile is chosen" {
+  echo local >"$PROFILE"
+  echo 'my own zshrc' >"$TEST_HOME/.zshrc"
+
+  run install_answering portable
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "link $TEST_HOME/.zshrc: conflict"
+  diff <(echo local) "$PROFILE"
+}
+
+@test "every conflicting file is named, not only the first" {
+  echo 'my own bashrc' >"$TEST_HOME/.bashrc"
+  echo 'my own zshrc' >"$TEST_HOME/.zshrc"
+
+  run install_answering portable
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "link $TEST_HOME/.bashrc: conflict"
+  assert_output_contains "link $TEST_HOME/.zshrc: conflict"
+  diff <(printf '%s\n' .bashrc .zshrc) <(ls -A "$TEST_HOME")
+}
+
+@test "a file where a link needs a directory is a conflict, and nothing is changed" {
+  fake_command curl "touch '$BATS_TEST_TMPDIR/curl-ran'; exit 7"
+  echo 'not a directory' >"$TEST_HOME/.config"
+
+  run install_answering portable
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "link $TEST_HOME/.config/nvim/init.vim: conflict — $TEST_HOME/.config "
+  assert_output_contains 'move it away and re-run'
+  assert_output_contains 'Nothing was changed'
+  diff <(echo .config) <(ls -A "$TEST_HOME")
+  diff <(echo 'not a directory') "$TEST_HOME/.config"
+  [ ! -e "$BATS_TEST_TMPDIR/curl-ran" ]
+}
+
+@test "a dangling symlink where a link needs a directory is a conflict too" {
+  mkdir "$TEST_HOME/.config"
+  ln -s "$TEST_HOME/gone" "$TEST_HOME/.config/nvim"
+
+  run install_answering portable
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "link $TEST_HOME/.config/nvim/init.vim: conflict — $TEST_HOME/.config/nvim "
+  diff <(echo .config) <(ls -A "$TEST_HOME")
+}
+
+@test "a symlink to a directory above a link, and a dangling one in its place, are no conflicts" {
+  fake_pinned_nvim
+  mkdir "$TEST_HOME/dotconfig"
+  ln -s dotconfig "$TEST_HOME/.config"
+  ln -s "$TEST_HOME/gone" "$TEST_HOME/.zshrc"
+
+  run install_answering portable
+
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$TEST_HOME/.config")" = dotconfig ]
+  [ "$(readlink "$TEST_HOME/dotconfig/nvim/init.vim")" = "$REPO/nvim/init.vim" ]
+  [ "$(readlink "$TEST_HOME/.zshrc")" = "$REPO/.zshrc" ]
+}
+
+@test "a file that appears during the Neovim step stops the run and is not replaced" {
+  # The installer runs the downloaded nvim once, to check it, before linking.
+  RELEASE="$BATS_TEST_TMPDIR/release"
+  mkdir -p "$RELEASE/nvim-macos-arm64/bin"
+  printf '#!/bin/sh\necho "my own zshrc" >"$HOME/.zshrc"\n' >"$RELEASE/nvim-macos-arm64/bin/nvim"
+  chmod +x "$RELEASE/nvim-macos-arm64/bin/nvim"
+  fake_release NVIM_SHA256_macos_arm64
+
+  run install_answering portable
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "link $TEST_HOME/.zshrc: conflict"
+  assert_output_contains 'move it away and re-run'
+  assert_step_outcome 3 done
+  assert_step_outcome 4 stopped
+  assert_output_lacks 'Nothing was changed'
+  diff <(echo 'my own zshrc') "$TEST_HOME/.zshrc"
+  # What was done before the links stays; no dotfile is linked.
   diff <(printf '%s\n' .local/bin/nvim .local/bin/vi) <(home_links)
   diff <(echo portable) "$PROFILE"
 }
@@ -159,6 +254,54 @@ assert_portable_install() {
   assert_output_contains 'installed settings: zsh'
   assert_output_contains 'ensure Neovim — skipped (nvim not named)'
   assert_output_contains 'vim-plug and Neovim plugins — skipped (nvim not named)'
+}
+
+@test "without nvim, the Neovim and plugin steps end as skipped, not done" {
+  echo portable >"$PROFILE"
+
+  run install_named zsh
+
+  [ "$status" -eq 0 ]
+  assert_step_outcome 3 skipped
+  assert_step_outcome 4 done
+  assert_step_outcome 5 skipped
+}
+
+@test "with nvim, the Neovim and plugin steps end as done, plugins or not" {
+  fake_os Linux
+  fake_pinned_nvim
+  fake_plug_vim
+
+  echo portable >"$PROFILE"
+  run install_named nvim
+  [ "$status" -eq 0 ]
+  assert_output_contains 'vim-plug — skipped (profile portable)'
+  assert_step_outcome 3 done
+  assert_step_outcome 5 done
+
+  echo server >"$PROFILE"
+  run install_named nvim
+  [ "$status" -eq 0 ]
+  assert_step_outcome 3 done
+  assert_step_outcome 5 done
+}
+
+@test "steps that do not apply to the OS end as skipped, not done" {
+  fake_os MINGW64_NT-10.0
+
+  # The first run still writes the profile file, so its step 4 is done.
+  run install_answering portable
+  [ "$status" -eq 0 ]
+  assert_step_outcome 3 skipped
+  assert_step_outcome 4 done
+  assert_step_outcome 5 skipped
+
+  run install_named nvim
+  [ "$status" -eq 0 ]
+  assert_step_outcome 3 skipped
+  assert_step_outcome 4 skipped
+  assert_step_outcome 5 skipped
+  [ -z "$(home_links)" ]
 }
 
 @test "order and repeats of names do not matter" {
@@ -266,16 +409,46 @@ assert_portable_install() {
   diff <(echo portable) "$PROFILE"
 }
 
-@test "the profile file is written after the Neovim step and kept when links conflict" {
+@test "a link that cannot be created ends the linking step as stopped" {
+  [ "$(id -u)" -ne 0 ] || skip 'root can write to any directory'
+  echo portable >"$PROFILE"
   fake_pinned_nvim
+  mkdir "$TEST_HOME/.config"
+  chmod 555 "$TEST_HOME/.config"
+
+  run install_named nvim
+  chmod 755 "$TEST_HOME/.config"
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "could not link $TEST_HOME/.config/nvim/init.vim"
+  assert_step_outcome 4 stopped
+  [ -z "$(ls -A "$TEST_HOME/.config")" ]
+}
+
+@test "a profile file that cannot be written ends its step as stopped" {
+  fake_pinned_nvim
+  mkdir "$PROFILE"
+
+  run install_answering portable
+
+  [ "$status" -ne 0 ]
+  assert_step_outcome 4 stopped
+  assert_output_contains "could not write $PROFILE: Is a directory"
+  assert_output_contains 'move it away or make it writable, and re-run'
+  # What was done before stays; no dotfile is linked.
+  diff <(printf '%s\n' .local/bin/nvim .local/bin/vi) <(home_links)
+}
+
+@test "a conflict in a first named run changes nothing, profile file included" {
   echo 'my own zshrc' >"$TEST_HOME/.zshrc"
 
   run install_named_answering portable zsh nvim
 
   [ "$status" -ne 0 ]
   assert_output_contains "link $TEST_HOME/.zshrc: conflict"
-  diff <(printf '%s\n' .local/bin/nvim .local/bin/vi) <(home_links)
-  diff <(echo portable) "$PROFILE"
+  assert_output_contains 'Nothing was changed'
+  diff <(echo .zshrc) <(ls -A "$TEST_HOME")
+  diff <(echo 'my own zshrc') "$TEST_HOME/.zshrc"
 }
 
 @test "a Neovim failure in a first named run leaves the profile file unwritten" {
@@ -379,6 +552,69 @@ assert_portable_install() {
   [ "$status" -ne 0 ]
   assert_output_contains "link $TEST_HOME/.zshrc: conflict"
   [ -z "$(home_links)" ]
+}
+
+# run_into_conflict <setting>... — a named run with a saved profile, the pinned
+# Neovim ready to link and a conflicting ~/.zshrc. It has to stop for that file
+# and keep the profile file; the links are left to the test to check.
+run_into_conflict() {
+  echo portable >"$PROFILE"
+  fake_pinned_nvim
+  echo 'my own zshrc' >"$TEST_HOME/.zshrc"
+
+  run install_named "$@"
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "link $TEST_HOME/.zshrc: conflict"
+  diff <(echo portable) "$PROFILE"
+  diff <(echo 'my own zshrc') "$TEST_HOME/.zshrc"
+}
+
+@test "nvim zsh: a conflict creates no nvim or vi link" {
+  run_into_conflict nvim zsh
+  diff /dev/null <(home_links)
+}
+
+@test "zsh nvim: a conflict creates no nvim or vi link" {
+  run_into_conflict zsh nvim
+  diff /dev/null <(home_links)
+}
+
+@test "nvim zsh: a conflict leaves nvim and vi links on the older version" {
+  old_link nvim .local/nvim/v0.0.1/bin/nvim
+  old_link vi .local/nvim/v0.0.1/bin/nvim
+
+  run_into_conflict nvim zsh
+
+  assert_link nvim "$TEST_HOME/.local/nvim/v0.0.1/bin/nvim"
+  assert_link vi "$TEST_HOME/.local/nvim/v0.0.1/bin/nvim"
+  diff <(printf '%s\n' .local/bin/nvim .local/bin/vi) <(home_links)
+}
+
+@test "zsh nvim: a conflict leaves nvim and vi links on the older version" {
+  old_link nvim .local/nvim/v0.0.1/bin/nvim
+  old_link vi .local/nvim/v0.0.1/bin/nvim
+
+  run_into_conflict zsh nvim
+
+  assert_link nvim "$TEST_HOME/.local/nvim/v0.0.1/bin/nvim"
+  assert_link vi "$TEST_HOME/.local/nvim/v0.0.1/bin/nvim"
+  diff <(printf '%s\n' .local/bin/nvim .local/bin/vi) <(home_links)
+}
+
+@test "once the conflicting file is moved away, the same command moves nvim and vi to the pin" {
+  old_link nvim .local/nvim/v0.0.1/bin/nvim
+  old_link vi .local/nvim/v0.0.1/bin/nvim
+  run_into_conflict nvim zsh
+  mv "$TEST_HOME/.zshrc" "$TEST_HOME/zshrc.mine"
+
+  run install_named nvim zsh
+
+  [ "$status" -eq 0 ]
+  assert_link nvim "$NVIM_BIN"
+  assert_link vi "$NVIM_BIN"
+  [ "$(readlink "$TEST_HOME/.zshrc")" = "$REPO/.zshrc" ]
+  diff <(echo portable) "$PROFILE"
 }
 
 @test "a Neovim failure in a named run links nothing and keeps the profile file" {
