@@ -18,6 +18,92 @@ setup() {
   diff <(printf '%s\n' .config/nvim/init.vim .local/bin/nvim .local/bin/vi) <(home_links)
 }
 
+# fake_nvim_release <asset os-arch> — Neovim is all there is to download
+# (profile portable); the archive, like the real one, holds one directory with
+# the tree in it. Sets NVIM_DIR, where it is to be unpacked, and TREE, the
+# directory in RELEASE that it is built from.
+fake_nvim_release() {
+  NVIM_VERSION="$(pin NVIM_VERSION)"
+  NVIM_DIR="$TEST_HOME/.local/nvim/$NVIM_VERSION"
+  RELEASE="$BATS_TEST_TMPDIR/nvim-release"
+  TREE="$RELEASE/nvim-$1"
+  echo portable >"$PROFILE"
+
+  mkdir -p "$TREE/bin" "$TREE/lib/nvim/parser" "$TREE/share/nvim/runtime"
+  printf '#!/bin/sh\necho "NVIM %s"\n' "$NVIM_VERSION" >"$TREE/bin/nvim"
+  chmod +x "$TREE/bin/nvim"
+  echo 'parser' >"$TREE/lib/nvim/parser/c.so"
+  echo 'runtime' >"$TREE/share/nvim/runtime/filetype.lua"
+  fake_release "$RELEASE" /neovim/ "NVIM_SHA256_${1//-/_}"
+}
+
+# assert_pinned_nvim <asset os-arch> — that asset was downloaded, its whole tree
+# is the versioned directory, and nvim and vi link to it, next to init.vim.
+assert_pinned_nvim() {
+  grep -qF "/neovim/neovim/releases/download/$NVIM_VERSION/nvim-$1.tar.gz" "$CURL_LOG"
+  diff -r "$TREE" "$NVIM_DIR"
+  [ -x "$NVIM_DIR/bin/nvim" ]
+  diff <(printf '%s\n' .config/nvim/init.vim .local/bin/nvim .local/bin/vi) <(home_links)
+  assert_link nvim "$NVIM_DIR/bin/nvim"
+  assert_link vi "$NVIM_DIR/bin/nvim"
+}
+
+@test "nvim on macOS arm64 installs the whole tree of the pinned arm64 build" {
+  fake_os Darwin arm64
+  fake_nvim_release macos-arm64
+
+  run install_named nvim
+
+  [ "$status" -eq 0 ]
+  assert_pinned_nvim macos-arm64
+}
+
+@test "nvim on macOS x86_64 installs the whole tree of the pinned x86_64 build" {
+  fake_os Darwin x86_64
+  fake_nvim_release macos-x86_64
+
+  run install_named nvim
+
+  [ "$status" -eq 0 ]
+  assert_pinned_nvim macos-x86_64
+}
+
+@test "nvim on Linux aarch64 installs the whole tree of the pinned arm64 build" {
+  fake_os Linux aarch64
+  fake_nvim_release linux-arm64
+
+  run install_named nvim
+
+  [ "$status" -eq 0 ]
+  assert_pinned_nvim linux-arm64
+}
+
+@test "nvim on Linux x86_64 installs the whole tree of the pinned x86_64 build" {
+  fake_os Linux x86_64
+  fake_nvim_release linux-x86_64
+
+  run install_named nvim
+
+  [ "$status" -eq 0 ]
+  assert_pinned_nvim linux-x86_64
+}
+
+@test "nvim stops on a sha256 mismatch and places nothing" {
+  fake_os Linux
+  fake_nvim_release linux-x86_64
+  # Still holds a working nvim, so only the checksum can refuse it.
+  echo 'extra' >"$TREE/extra"
+  (cd "$RELEASE" && tar -czf "$ARCHIVE" -- *)
+
+  run install_named nvim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "neovim — stopped: sha256 mismatch for nvim-linux-x86_64.tar.gz"
+  assert_output_contains "nothing was placed in $NVIM_DIR"
+  [ ! -e "$NVIM_DIR" ]
+  [ -z "$(home_links)" ]
+}
+
 # install_in_env <login shell> <extra PATH dir or ''> <setting>... — a named run
 # where what the developer's shell would provide is chosen by the test.
 install_in_env() {

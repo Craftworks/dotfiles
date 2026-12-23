@@ -22,6 +22,8 @@
 - Homebrew の無い Mac での bash と zsh の起動は、`install.sh` で `local` のとおりにリンクした一時の `HOME` と、`sandbox-exec` で `/opt/homebrew` と `/etc/paths.d`（Homebrew のインストーラが `PATH` の設定を置く）を隠した本物のログインシェルで確かめる（`tests/shell.bats`）。bash はプロンプトが出て、Homebrew についての表示が未インストールの警告だけであること、zsh はエラーが出ず、`PATH` に `/opt/homebrew` の下が無いこと。サンドボックスの中から Homebrew が見えれば失敗する。macOS 以外、`sandbox-exec` が無いとき、`/usr/local` に Homebrew（Intel）があるときは skip する。
 - `.gitconfig` に名前とメールアドレスが無いことは、本物の `git config` で読んで確かめる（`tests/gitconfig.bats`）。README の設定コマンドは、変えるたびに、`.gitconfig` をリンクした一時の `HOME` で手で確かめる。
 - `install-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
+- Neovim の取得は、テストが作る、最上位のディレクトリ 1 つに `bin/nvim` などのツリーが入ったアーカイブを返す偽のダウンロード、本物の `tar`、OS とアーキテクチャを返す偽の `uname` で確かめる（`tests/install-neovim.bats`）。
+- 実物の Neovim のダウンロードは、ピンを変えるたびに手で確かめる: macOS と Linux のすべてのアーキテクチャで、アーカイブの sha256 がピンと一致し、最上位のディレクトリ 1 つの下に `bin/nvim` があること。一時の `HOME` へのインストールで、手元のマシンのものが起動すること。
 - Linux の tmux の取得は、フォントと同じく、テストが作る、`tmux` 1 ファイルだけのアーカイブを返す偽のダウンロード、本物の `tar`、OS とアーキテクチャを返す偽の `uname` で確かめる。macOS の確認は偽の `tmux -V` で確かめる。
 - 実物の tmux-builds のダウンロードは、ピンを変えるたびに手で確かめる: すべてのアーキテクチャで、アーカイブの sha256 がピンと一致し、中身が `tmux` 1 ファイルであること。
 - lazygit の取得も同じく、テストが作る、`LICENSE`、`README.md`、`lazygit` のアーカイブを返す偽のダウンロード、本物の `tar`、偽の `uname` で確かめる。git の版の警告は偽の `git --version` で確かめる。
