@@ -11,7 +11,7 @@ dotfiles_msg() {
 
 usage() {
   cat <<'EOF'
-Usage: ./download-neovide.sh [--help]
+Usage: ./install-neovide.sh [--help]
 
 Downloads the pinned NeoVide DMG for this Mac and installs Neovide.app to
 /Applications. Apple Silicon (M1 and later) and Intel are supported; on
@@ -181,7 +181,7 @@ dotfiles_neovide_ensure_config() {
 
 dotfiles_neovide_config_failed() {
   dotfiles_msg "dotfiles neovide: stopped — could not write $1: $2"
-  dotfiles_msg 'dotfiles neovide: next — fix the permissions or the path, then re-run ./download-neovide.sh'
+  dotfiles_msg 'dotfiles neovide: next — fix the permissions or the path, then re-run ./install-neovide.sh'
 }
 
 # Puts the line at the top of the config, above any table header, so that it is
@@ -209,7 +209,7 @@ dotfiles_neovide_prepend_config() {
     fi &&
       {
         printf '%s\n' \
-          '# Added by dotfiles (download-neovide.sh) so Neovide starts the pinned Neovim.' \
+          '# Added by dotfiles (install-neovide.sh) so Neovide starts the pinned Neovim.' \
           '# To opt out, comment out the next line; it will then not be added again.' \
           "$line" &&
           if [[ -e "$config" ]]; then
