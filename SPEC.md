@@ -61,7 +61,7 @@ Neovim の設定は `nvim/init.vim` と、Neovide だけが読む `nvim/neovide.
 
 macOS の `local` では、アイコン入りのフォント MesloLGS Nerd Font Mono（Regular / Bold / Italic / BoldItalic）も `~/Library/Fonts` に入ります。Terminal.app でアイコンが出ないときに手で実行するコマンドは、インストーラが表示します。
 
-どの OS でも `vi` でこの Neovim が起動します。Windows は未実装です（[#7](https://github.com/Craftworks/dotfiles/issues/7)）。
+どの OS でも `vi` でこの Neovim が起動します。Windows では PowerShell だけです。
 
 GUI の Neovide は、macOS / Windows の `local` でインストール時に希望した場合だけ入ります。インストーラはまだ希望を尋ねません（[#6](https://github.com/Craftworks/dotfiles/issues/6)）。macOS では、`install-neovide.sh` で入れた Neovide は Finder から開いてもこのリポジトリの Neovim を使います。
 
