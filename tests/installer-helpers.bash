@@ -13,11 +13,66 @@ setup_throwaway_home() {
   PROFILE="$TEST_HOME/.dotfiles-profile"
 
   # No test may reach the network.
-  fake_command curl 'exit 7'
+  fake_download
   fake_command wget 'exit 4'
   # Nor the developer's Terminal.app; the installer only prints the command.
   fake_command osascript "touch '$BATS_TEST_TMPDIR/osascript-ran'"
   fake_os Darwin
+}
+
+# fake_download — the only curl that serves files and the only sha256sum, with
+# nothing registered. They answer from what serve and match_pin register, in any
+# order. curl appends the arguments of each call to CURL_LOG, a file that does
+# not exist before the first call.
+#
+# A URL that is not registered fails with curl's exit status 7, and so does one
+# registered with two files; contents that are not registered match no pin. A
+# test may replace curl with one that fails.
+fake_download() {
+  CURL_LOG="$BATS_TEST_TMPDIR/curl-calls"
+  SERVED="$BATS_TEST_TMPDIR/served" # lines of <part of URL><tab><file>
+  PINNED="$BATS_TEST_TMPDIR/pinned" # contents, each in a file named by its checksum
+  : >"$SERVED"
+  mkdir "$PINNED"
+
+  # shellcheck disable=SC2016 # expanded when the fake runs
+  fake_command curl "log='$CURL_LOG' served='$SERVED'"'
+echo "$*" >>"$log"
+while [ $# -gt 1 ]; do [ "$1" != -o ] || out="$2"; shift; done
+file=""
+while IFS="	" read -r part candidate; do
+  case "$1" in *"$part"*) ;; *) continue ;; esac
+  [ "${file:-$candidate}" = "$candidate" ] || exit 7
+  file="$candidate"
+done <"$served"
+[ -n "$file" ] || exit 7
+cp "$file" "$out" && printf 200'
+  # shellcheck disable=SC2016
+  fake_command sha256sum "pinned='$PINNED'"'
+sha=0000
+for contents in "$pinned"/*; do
+  ! cmp -s "$1" "$contents" || sha="${contents##*/}"
+done
+echo "$sha  -"'
+}
+
+# serve <part of URL> <file> — a download whose URL contains that part gets the
+# file (an absolute path), as the file is when it is downloaded.
+serve() {
+  printf '%s\t%s\n' "$1" "$2" >>"$SERVED"
+}
+
+# match_pin <file> <pin key> — the contents that the file has now, and no
+# others, get the checksum of that key in install-pins.env. Change the file
+# afterwards to get a mismatch. Fails if the key is not there.
+match_pin() {
+  local sha
+  sha="$(pin "$2")"
+  [ -n "$sha" ] || {
+    printf 'match_pin: no pin %s\n' "$2"
+    return 1
+  }
+  cp "$1" "$PINNED/$sha"
 }
 
 # An nvim already unpacked at the pinned version, which the installer reuses.
@@ -30,11 +85,13 @@ fake_pinned_nvim() {
   chmod +x "$NVIM_BIN"
 }
 
-# A plug.vim that "matches" the pin, so the vim-plug step downloads nothing.
+# A plug.vim in place that matches its pin, so the vim-plug step downloads
+# nothing.
 fake_plug_vim() {
-  mkdir -p "$TEST_HOME/.local/share/nvim/site/autoload"
-  touch "$TEST_HOME/.local/share/nvim/site/autoload/plug.vim"
-  fake_command sha256sum "echo '$(pin VIM_PLUG_SHA256)  -'"
+  local plug_vim="$TEST_HOME/.local/share/nvim/site/autoload/plug.vim"
+  mkdir -p "$(dirname "$plug_vim")"
+  echo 'pinned plug.vim' >"$plug_vim"
+  match_pin "$plug_vim" VIM_PLUG_SHA256
 }
 
 # install_answering <profile> — env -i keeps the developer's HOME, XDG
@@ -55,16 +112,14 @@ font_file() {
   printf 'MesloLGSNerdFontMono-%s.ttf' "$1"
 }
 
-# A local machine with Neovim and vim-plug in place, so the font is all there is
-# to download. curl serves a Meslo.tar.xz built here from stand-in files and
-# logs each call; sha256sum answers with the pinned value for exactly that
-# archive and those contents.
-fake_font_release() {
-  local style cases=''
+# fake_pinned_fonts — a local machine with Neovim and vim-plug in place, where
+# the contents "pinned <style>" match the pin of that font file. No font is
+# placed (place_font does that) and none is served. Sets FONT_DIR, the user's
+# font directory, and RELEASE, a directory with the four matching files.
+fake_pinned_fonts() {
+  local style
   FONT_DIR="$TEST_HOME/Library/Fonts"
-  RELEASE="$BATS_TEST_TMPDIR/release"
-  ARCHIVE="$BATS_TEST_TMPDIR/Meslo.tar.xz"
-  CURL_LOG="$BATS_TEST_TMPDIR/curl-calls"
+  RELEASE="$BATS_TEST_TMPDIR/font-release"
   echo local >"$PROFILE"
   fake_pinned_nvim
   fake_plug_vim
@@ -72,26 +127,24 @@ fake_font_release() {
   mkdir "$RELEASE"
   for style in $FONT_STYLES; do
     echo "pinned $style" >"$RELEASE/$(font_file "$style")"
-    cases="$cases 'pinned $style') sha='$(pin "MESLO_SHA256_$style")' ;;"
+    match_pin "$RELEASE/$(font_file "$style")" "MESLO_SHA256_$style"
   done
+}
+
+# fake_font_release — fake_pinned_fonts, and the font's URL gives ARCHIVE, a
+# Meslo.tar.xz built from RELEASE that matches its pin.
+fake_font_release() {
+  fake_pinned_fonts
+  ARCHIVE="$BATS_TEST_TMPDIR/Meslo.tar.xz"
   # The real archive holds many more faces; none of them may be installed.
   echo 'another face' >"$RELEASE/MesloLGSNerdFont-Regular.ttf"
   build_font_archive
-  cp "$ARCHIVE" "$BATS_TEST_TMPDIR/pinned.tar.xz"
-
-  fake_command sha256sum "sha=0000
-case \$1 in
-  */plug.vim) sha='$(pin VIM_PLUG_SHA256)' ;;
-  */Meslo.tar.xz) cmp -s \"\$1\" '$BATS_TEST_TMPDIR/pinned.tar.xz' && sha='$(pin NERD_FONTS_MESLO_SHA256)' ;;
-  *) case \$(cat \"\$1\") in $cases esac ;;
-esac
-echo \"\$sha  -\""
-  fake_command curl "echo \"\$*\" >>'$CURL_LOG'
-while [ \$# -gt 1 ]; do [ \"\$1\" != -o ] || cp '$ARCHIVE' \"\$2\"; shift; done
-printf 200"
+  serve /Meslo.tar.xz "$ARCHIVE"
+  match_pin "$ARCHIVE" NERD_FONTS_MESLO_SHA256
 }
 
-# (Re)builds the served archive from the files in RELEASE.
+# (Re)builds ARCHIVE from the files in RELEASE; which contents match the pin
+# stays as it was.
 build_font_archive() {
   (cd "$RELEASE" && tar -cJf "$ARCHIVE" -- *)
 }
