@@ -883,7 +883,7 @@ dotfiles_check_git_for_lazygit() {
 }
 
 main() {
-  local os profile start_ts arg settings plan=''
+  local os profile start_ts arg settings error plan=''
   local named=0 ask=1 not_done next tmux_advice='' git_warning=''
 
   for arg in "$@"; do
@@ -979,9 +979,12 @@ main() {
   if [[ "$ask" -eq 0 ]]; then
     dotfiles_msg "dotfiles install: write profile — skipped (naming settings leaves $PROFILE_FILE as is)"
   else
-    printf '%s\n' "$profile" >"$PROFILE_FILE"
+    # The shell's message ends with the cause.
+    if ! error="$({ printf '%s\n' "$profile" >"$PROFILE_FILE"; } 2>&1)"; then
+      dotfiles_msg "dotfiles install: stopped at step 4/5 ($(( $(date +%s) - start_ts ))s); could not write $PROFILE_FILE: ${error##*: }; not done: dotfile links, vim-plug — move it away or make it writable, and re-run. The items reported above as created / done are kept"
+      exit 1
+    fi
     dotfiles_msg "dotfiles install: wrote $PROFILE_FILE (1 line): $profile"
-    profile="$(dotfiles_read_profile_file)"
   fi
 
   if [[ "$os" == darwin || "$os" == linux ]]; then

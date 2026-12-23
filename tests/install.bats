@@ -425,6 +425,20 @@ assert_portable_install() {
   [ -z "$(ls -A "$TEST_HOME/.config")" ]
 }
 
+@test "a profile file that cannot be written ends its step as stopped" {
+  fake_pinned_nvim
+  mkdir "$PROFILE"
+
+  run install_answering portable
+
+  [ "$status" -ne 0 ]
+  assert_step_outcome 4 stopped
+  assert_output_contains "could not write $PROFILE: Is a directory"
+  assert_output_contains 'move it away or make it writable, and re-run'
+  # What was done before stays; no dotfile is linked.
+  diff <(printf '%s\n' .local/bin/nvim .local/bin/vi) <(home_links)
+}
+
 @test "a conflict in a first named run changes nothing, profile file included" {
   echo 'my own zshrc' >"$TEST_HOME/.zshrc"
 
