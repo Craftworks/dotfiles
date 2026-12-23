@@ -4,7 +4,7 @@
 
 - **macOS / Linux**: 全プロファイルで公式 tarball（tar.gz）を使う。展開、再利用、リンクの扱いは [installer.md](installer.md) の「本体のダウンロード」。PATH 上の既存 nvim は使わない（[ADR-0001](../adr/0001-pinned-neovim-binary.md)）。
 - **`~/.local/bin/vi`**: `~/.local/bin/nvim` と同じ実体への symlink。無ければ作り、正しければ何もせず、別の版へのリンクは張り替える（[installer.md](installer.md) の「本体のダウンロード」の「ピンを変えたとき」）。それ以外の壊れた symlink、別の実体への symlink、通常ファイルは、何があるか（symlink なら指し先）を表示して置き換えるか確認する。断られたとき、または stdin が端末でないときは、置き換えずに非ゼロで止める。
-- **git のエディタ**: `.gitconfig` に `core.editor` を書かない。git 既定の `vi` がこの Neovim になる。
+- **git のエディタ**: `.gitconfig` に `core.editor = vi` を書き、git にこの Neovim を開かせる。git の既定には任せない。パッケージによって違い、Ubuntu では `vi` でなく `editor` になる。
 - **Windows**: win64 zip をユーザー書き込み可能な場所に展開し、`bin` を PATH に追加する。権限で symlink が作れないときは、`init.vim` を `source` するスタブを書いて、その旨を出力する。
 
 ## vim-plug
