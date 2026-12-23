@@ -21,7 +21,7 @@
 - シェルの起動ファイルが決める環境変数、bash のエイリアスとプロンプト、`~/.bashrc-local` による上書きは、一時の `HOME` を相手に読み込ませて確かめる（`tests/shell.bats`）。
 - git に付属するファイルの読み込みは、`--exec-path` だけを差し替えた偽の `git` と、配置ごとの代わりのファイルで確かめる。システムの補完の設定は、テストのファイルに置き換えて読ませない。プロンプトの印だけは、開発者の git に付属する本物の `git-prompt.sh`（無ければ skip）の写しで確かめる。zsh のプロンプトは、対話の zsh（無ければ skip）が実際に出したもので確かめる。ログイン時の表示は、`script` で作った端末で確かめる。macOS の git のスタブが実行されないことは、`DEVELOPER_DIR` に置いた偽の `xcrun` で確かめる（`tests/shell.bats`）。本物の Linux の各ディストリビューションでの配置と、Command Line Tools の無い Mac は、自動では確かめない。
 - Homebrew の無い Mac での bash と zsh の起動は、`install.sh` で `local` のとおりにリンクした一時の `HOME` と、`sandbox-exec` で `/opt/homebrew` と `/etc/paths.d`（Homebrew のインストーラが `PATH` の設定を置く）を隠した本物のログインシェルで確かめる（`tests/shell.bats`）。bash はプロンプトが出て、Homebrew についての表示が未インストールの警告だけであること、zsh はエラーが出ず、`PATH` に `/opt/homebrew` の下が無いこと。サンドボックスの中から Homebrew が見えれば失敗する。macOS 以外、`sandbox-exec` が無いとき、`/usr/local` に Homebrew（Intel）があるときは skip する。
-- `.gitconfig` に名前とメールアドレスが無いことは、本物の `git config` で読んで確かめる（`tests/gitconfig.bats`）。README の設定コマンドは、変えるたびに、`.gitconfig` をリンクした一時の `HOME` で手で確かめる。
+- `.gitconfig` に名前とメールアドレスが無いことは、本物の `git config` で読んで確かめる（`tests/gitconfig.bats`）。`core.editor` は、`.gitconfig` をリンクした一時の `HOME` での `git var GIT_EDITOR` で、同じファイルで確かめる。`EDITOR` に別の値を入れ、git の既定が同じ `vi` でも、設定が消えればテストが失敗する。README の設定コマンドは、変えるたびに、`.gitconfig` をリンクした一時の `HOME` で手で確かめる。
 - `install-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
 - Neovim の取得は、テストが作る、最上位のディレクトリ 1 つに `bin/nvim` などのツリーが入ったアーカイブを返す偽のダウンロード、本物の `tar`、OS とアーキテクチャを返す偽の `uname` で確かめる（`tests/install-neovim.bats`）。
 - 実物の Neovim のダウンロードは、ピンを変えるたびに手で確かめる: macOS と Linux のすべてのアーキテクチャで、アーカイブの sha256 がピンと一致し、最上位のディレクトリ 1 つの下に `bin/nvim` があること。一時の `HOME` へのインストールで、手元のマシンのものが起動すること。

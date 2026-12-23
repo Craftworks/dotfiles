@@ -1,5 +1,6 @@
 [core]
     autocrlf = input
+    editor = vi
     pager = LESS=-R less
 
 [color]

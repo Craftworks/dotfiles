@@ -31,7 +31,7 @@ macOS / Linux では、セッティング（1 つの道具の設定一式）を�
 | `nvim` | Neovim、`nvim` / `vi` コマンド、`init.vim`。`portable` 以外ではプラグインも。macOS の `local` では Nerd Font も | すべて |
 | `tmux` | `.tmux.conf`。Linux では tmux 本体も。`local` では `tmux-project` も | `local`、`server` |
 | `lazygit` | lazygit 本体（バージョン固定）とその設定（更新を確かめず、編集のキーで Neovim を開く） | `local`、`server` |
-| `git` | `.gitconfig`（名前とメールアドレスは含みません） | `local` |
+| `git` | `.gitconfig`（エディタは `vi`。名前とメールアドレスは含みません） | `local` |
 
 ## アンインストール
 
