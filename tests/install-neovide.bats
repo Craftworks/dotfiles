@@ -189,6 +189,19 @@ assert_version_unreadable() {
   done
 }
 
+@test "a run stopped while the image is being mounted unmounts it" {
+  serve_neovide
+  # shellcheck disable=SC2016 # expanded when the fake runs
+  fake_command hdiutil 'echo "$1" >>"'"$BATS_TEST_TMPDIR"'/hdiutil-calls"
+[ "$1" != attach ] || kill -TERM $PPID'
+
+  run install_named neovide
+
+  [ "$status" -ne 0 ]
+  grep -qx detach "$BATS_TEST_TMPDIR/hdiutil-calls"
+  assert_no_app
+}
+
 @test "a copy that fails or is killed leaves no app, and the next run installs it" {
   serve_neovide
   local end
@@ -307,6 +320,46 @@ assert_declined() {
   diff <(added_block) "$CONFIG"
   [ ! -e "$CURL_LOG" ]
   [ -z "$(ls -A "$APPLICATIONS")" ]
+}
+
+@test "with no arguments and an app in /Applications, nothing is asked" {
+  local_machine
+  put_app "$APPLICATIONS" 0.17.0
+
+  run install_answering local
+
+  [ "$status" -eq 0 ]
+  assert_output_lacks "$QUESTION"
+}
+
+@test "naming neovide without a saved profile asks only for the profile" {
+  mv "$PROFILE" "$BATS_TEST_TMPDIR/profile"
+  serve_neovide
+
+  run in_test_home "$REPO/install.sh" neovide <<<local
+
+  [ "$status" -eq 0 ]
+  assert_output_contains 'Select profile:'
+  assert_output_lacks "$QUESTION"
+  assert_app_only_in "$APPLICATIONS"
+  diff <(echo local) "$PROFILE"
+}
+
+@test "when Neovide fails, the other steps and their warnings are still reported" {
+  local_machine
+  fake_tmux 'tmux 3.0'
+  fake_command git "echo 'git version 2.31.8'"
+
+  # No image is served, so the download fails.
+  run install_answering local y
+
+  [ "$status" -ne 0 ]
+  assert_output_contains 'stopped at the neovide step'
+  assert_output_contains 'installed settings: bash zsh tmux lazygit git nvim'
+  assert_output_lacks 'nvim neovide'
+  assert_output_contains 'lazygit — warning:'
+  assert_output_contains 'brew upgrade tmux'
+  assert_output_lacks 'complete —'
 }
 
 @test "nothing is asked on portable, on Linux or when other settings are named" {

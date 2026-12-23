@@ -347,6 +347,20 @@ dotfiles_download() {
   fi
 }
 
+# dotfiles_download_verified <name> <url> <expected sha256> <file> — downloads url
+# to the file and fails, saying why, unless the checksum matches; the caller
+# then discards the file. <name> only labels the messages.
+dotfiles_download_verified() {
+  local actual
+  dotfiles_msg "dotfiles install: $1 — downloading $2"
+  dotfiles_download "$2" "$4" || return 1
+  actual="$(dotfiles_sha256 "$4")" || return 1
+  if [[ "$actual" != "$3" ]]; then
+    dotfiles_msg "dotfiles install: $1 — stopped: sha256 mismatch for ${2##*/} (expected $3, got $actual); nothing was installed"
+    return 1
+  fi
+}
+
 # dotfiles_link_binary <name> <link> <install dir> <path in it> — points link at
 # that path of the unpacked pinned version. Creates a missing link and moves our
 # own link from another version, which stays if the move fails; refuses to
@@ -500,20 +514,10 @@ dotfiles_ensure_plug_vim() {
   fi
   tmp_file="${tmp_dir}/plug.vim"
   start_ts=$(date +%s)
-  dotfiles_msg "dotfiles install: vim-plug — downloading $VIM_PLUG_URL"
-  dotfiles_download "$VIM_PLUG_URL" "$tmp_file" || {
+  dotfiles_download_verified vim-plug "$VIM_PLUG_URL" "$VIM_PLUG_SHA256" "$tmp_file" || {
     rm -rf "$tmp_dir"
     return 1
   }
-  actual="$(dotfiles_sha256 "$tmp_file")" || {
-    rm -rf "$tmp_dir"
-    return 1
-  }
-  if [[ "$actual" != "$VIM_PLUG_SHA256" ]]; then
-    dotfiles_msg "dotfiles install: vim-plug — stopped: sha256 mismatch (expected $VIM_PLUG_SHA256, got $actual)"
-    rm -rf "$tmp_dir"
-    return 1
-  fi
   mkdir -p "$(dirname "$dest")" || {
     rm -rf "$tmp_dir"
     return 1
@@ -635,13 +639,7 @@ dotfiles_ensure_font() (
     archive="$work/Meslo.tar.xz"
 
     start_ts=$(date +%s)
-    dotfiles_msg "dotfiles install: font — downloading $NERD_FONT_URL"
-    dotfiles_download "$NERD_FONT_URL" "$archive" || exit 1
-    actual="$(dotfiles_sha256 "$archive")" || exit 1
-    if [[ "$actual" != "$PIN_NERD_FONTS_MESLO_SHA256" ]]; then
-      dotfiles_msg "dotfiles install: font — stopped: sha256 mismatch for Meslo.tar.xz (expected $PIN_NERD_FONTS_MESLO_SHA256, got $actual); nothing was placed in $NERD_FONT_DIR"
-      exit 1
-    fi
+    dotfiles_download_verified font "$NERD_FONT_URL" "$PIN_NERD_FONTS_MESLO_SHA256" "$archive" || exit 1
 
     files=()
     for style in $NERD_FONT_STYLES; do
@@ -770,14 +768,7 @@ dotfiles_install_release() (
   trap "rm -rf '$work'" EXIT
 
   start_ts=$(date +%s)
-  dotfiles_msg "dotfiles install: $name — downloading $url"
-  dotfiles_download "$url" "$work/$asset" || exit 1
-
-  actual="$(dotfiles_sha256 "$work/$asset")" || exit 1
-  if [[ "$actual" != "$expected" ]]; then
-    dotfiles_msg "dotfiles install: $name — stopped: sha256 mismatch for $asset (expected $expected, got $actual); nothing was placed in $dir"
-    exit 1
-  fi
+  dotfiles_download_verified "$name" "$url" "$expected" "$work/$asset" || exit 1
 
   case "$program" in
     */*) selection=--strip-components=1 ;;
@@ -856,7 +847,7 @@ dotfiles_check_git_for_lazygit() {
 
 main() {
   local os profile start_ts arg settings error plan=''
-  local named=0 ask=1 not_done next tmux_advice='' git_warning='' declined=0
+  local named=0 ask=1 not_done next tmux_advice='' git_warning='' declined=0 neovide_failed=0
 
   for arg in "$@"; do
     case "$arg" in
@@ -918,7 +909,7 @@ main() {
     # Neovide is optional: naming it is consent, and so is having it.
     if dotfiles_has_word "$settings" neovide && [[ -z "$(dotfiles_find_neovide)" ]] &&
       ! dotfiles_wants_neovide; then
-      settings="${settings% neovide}"
+      settings="$(dotfiles_without_word "$settings" neovide)"
       declined=1
     fi
   fi
@@ -1012,15 +1003,14 @@ main() {
     fi
     git_warning="$(dotfiles_check_git_for_lazygit)"
   fi
-  if dotfiles_has_word "$settings" neovide; then
-    if ! dotfiles_ensure_neovide; then
-      dotfiles_msg "dotfiles install: stopped at the neovide step; $PROFILE_FILE, symlinks and the steps reported above as done are kept — fix the error above and re-run"
-      exit 1
-    fi
-  fi
   # macOS only checks tmux; what is wrong is reported once all else is done.
   if [[ "$os" == darwin ]] && dotfiles_has_word "$settings" tmux; then
     tmux_advice="$(dotfiles_check_tmux)" || true
+  fi
+  # The last step, so its failure can wait until the rest is reported.
+  if dotfiles_has_word "$settings" neovide && ! dotfiles_ensure_neovide; then
+    neovide_failed=1
+    settings="$(dotfiles_without_word "$settings" neovide)"
   fi
   if [[ "$os" == darwin || "$os" == linux ]]; then
     dotfiles_report_settings "$settings" "$plan"
@@ -1036,7 +1026,12 @@ main() {
   fi
   if [[ -n "$tmux_advice" ]]; then
     dotfiles_msg "dotfiles install: tmux — $tmux_advice"
-    dotfiles_msg 'dotfiles install: stopped — every other step is done; after that brew command, re-run ./install.sh tmux to pass the tmux check'
+    dotfiles_msg 'dotfiles install: stopped — the steps reported above as done are kept; after that brew command, re-run ./install.sh tmux to pass the tmux check'
+  fi
+  if [[ "$neovide_failed" -eq 1 ]]; then
+    dotfiles_msg 'dotfiles install: stopped at the neovide step; the steps reported above as done are kept — fix the neovide error above and run ./install.sh neovide'
+  fi
+  if [[ -n "$tmux_advice" || "$neovide_failed" -eq 1 ]]; then
     exit 1
   fi
   dotfiles_msg "dotfiles install: complete — profile=$profile os=$os"

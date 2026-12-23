@@ -99,7 +99,7 @@ assert_pinned_nvim() {
 
   [ "$status" -ne 0 ]
   assert_output_contains "neovim — stopped: sha256 mismatch for nvim-linux-x86_64.tar.gz"
-  assert_output_contains "nothing was placed in $NVIM_DIR"
+  assert_output_contains 'nothing was installed'
   [ ! -e "$NVIM_DIR" ]
   [ -z "$(home_links)" ]
 }

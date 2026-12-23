@@ -3,8 +3,8 @@
 # What install.sh puts where: setting names, home links, install locations, pins
 # and the test for "is this link ours?". Sourced by install.sh and
 # uninstall.sh, so that one can remove what the other places. The steps of
-# a download are in install.sh; a tool it adds needs its line in
-# dotfiles_plan_tools here.
+# a download are in install.sh (install-neovide.sh for Neovide); a tool that it
+# unpacks under ~/.local needs its line in dotfiles_plan_tools here.
 #
 # The sourcing script first sets DOTFILES_COMMAND to its own name without .sh;
 # it labels the messages. Sourcing reads install-pins.env and exits when that
@@ -116,7 +116,7 @@ dotfiles_profile_settings() {
       if [[ "$2" == darwin ]]; then
         printf '%s\n' "$ALL_SETTINGS"
       else
-        printf '%s\n' "${ALL_SETTINGS% neovide}"
+        printf '%s\n' "$(dotfiles_without_word "$ALL_SETTINGS" neovide)"
       fi
       ;;
     server) printf '%s\n' 'bash tmux lazygit nvim' ;;
@@ -152,6 +152,15 @@ dotfiles_has_word() {
     [[ "$word" == "$2" ]] && return 0
   done
   return 1
+}
+
+# dotfiles_without_word <space-separated list> <word> — prints the list without it.
+dotfiles_without_word() {
+  local word rest=''
+  for word in $1; do
+    [[ "$word" == "$2" ]] || rest="${rest:+$rest }$word"
+  done
+  printf '%s\n' "$rest"
 }
 
 # Rejects every argument that is not a setting name, before anything changes.

@@ -65,6 +65,19 @@ dotfiles_neovide_check_version() {
   fi
 }
 
+# dotfiles_neovide_unmount <mount point> — succeeds when no image is mounted there
+# any more, or none was; otherwise says how to unmount it.
+dotfiles_neovide_unmount() {
+  # Another program, such as Spotlight, may hold the image for a moment; it is
+  # read-only, so force is harmless.
+  hdiutil detach -quiet "$1" 2>/dev/null || hdiutil detach -quiet -force "$1" 2>/dev/null || true
+  # Still on another device than its parent: still mounted.
+  if [[ "$(df -P "$1" | awk 'END { print $1 }')" != "$(df -P "${1%/*}" | awk 'END { print $1 }')" ]]; then
+    dotfiles_msg "dotfiles install: neovide — could not unmount $1; run: hdiutil detach -force '$1'"
+    return 1
+  fi
+}
+
 # Puts the pinned Neovide.app into APPLICATIONS_DIR, or into USER_APPLICATIONS_DIR
 # when this account cannot write there. The app is copied to a hidden directory
 # next to its place and renamed, so a failed or interrupted run leaves no
@@ -95,29 +108,17 @@ dotfiles_neovide_install() (
   trap "rm -rf '$staging' '$work'" EXIT
 
   start_ts=$(date +%s)
-  dotfiles_msg "dotfiles install: neovide — downloading $url"
-  dotfiles_download "$url" "$work/$asset" || exit 1
-  actual="$(dotfiles_sha256 "$work/$asset")" || exit 1
-  if [[ "$actual" != "${!key}" ]]; then
-    dotfiles_msg "dotfiles install: neovide — stopped: sha256 mismatch for $asset (expected ${!key}, got $actual); nothing was installed"
-    exit 1
-  fi
+  dotfiles_download_verified neovide "$url" "${!key}" "$work/$asset" || exit 1
 
   mount="$work/mount"
-  if ! mkdir "$mount" ||
-    ! hdiutil attach -nobrowse -noautoopen -readonly -mountpoint "$mount" "$work/$asset" </dev/null >/dev/null; then
+  mkdir "$mount" || exit 1
+  # Before the attach, which may have mounted the image when a signal ends it.
+  # shellcheck disable=SC2064
+  trap "rm -rf '$staging'; dotfiles_neovide_unmount '$mount' && rm -rf '$work'" EXIT
+  if ! hdiutil attach -nobrowse -noautoopen -readonly -mountpoint "$mount" "$work/$asset" </dev/null >/dev/null; then
     dotfiles_msg "dotfiles install: neovide — stopped: could not mount $asset (see the error above); nothing was installed"
     exit 1
   fi
-  # An image that stays mounted keeps its directory. Another program, such as
-  # Spotlight, may hold it for a moment; it is read-only, so force is harmless.
-  # shellcheck disable=SC2064
-  trap "rm -rf '$staging'
-    if hdiutil detach -quiet '$mount' || hdiutil detach -quiet -force '$mount'; then
-      rm -rf '$work'
-    else
-      dotfiles_msg 'dotfiles install: neovide — could not unmount $mount; run: hdiutil detach -force $mount'
-    fi" EXIT
 
   if [[ ! -d "$mount/Neovide.app" ]]; then
     dotfiles_msg "dotfiles install: neovide — stopped: no Neovide.app in $asset; nothing was installed"
@@ -142,7 +143,7 @@ dotfiles_neovide_install() (
 dotfiles_neovide_ensure_config() {
   local config="$NEOVIDE_CONFIG"
   # Neovide expands neither ~ nor $HOME in this value.
-  local expected="\"${HOME}/.local/bin/nvim\""
+  local expected="\"${NVIM_LINK_DIR}/nvim\""
   local setting_re="^[[:space:]]*(#[#[:space:]]*)?[\"']?neovim-bin[\"']?[[:space:]]*=[[:space:]]*(.*)$"
   # A quoted TOML string, without whatever follows it on the line.
   local string_re="^(\"[^\"]*\"|'[^']*')"
@@ -175,7 +176,7 @@ dotfiles_neovide_ensure_config() {
     done <"$config"
 
     if [[ -n "$current" ]]; then
-      if [[ "$current" == "$expected" || "$current" == "'${HOME}/.local/bin/nvim'" ]]; then
+      if [[ "$current" == "$expected" || "$current" == "'${NVIM_LINK_DIR}/nvim'" ]]; then
         dotfiles_msg "dotfiles install: neovide — $config already names the pinned Neovim"
       else
         dotfiles_msg "dotfiles install: neovide — $config sets another neovim-bin; not changed"
