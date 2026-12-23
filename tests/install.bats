@@ -497,6 +497,69 @@ assert_portable_install() {
   [ -z "$(home_links)" ]
 }
 
+# run_into_conflict <setting>... — a named run with a saved profile, the pinned
+# Neovim ready to link and a conflicting ~/.zshrc. It has to stop for that file
+# and keep the profile file; the links are left to the test to check.
+run_into_conflict() {
+  echo portable >"$PROFILE"
+  fake_pinned_nvim
+  echo 'my own zshrc' >"$TEST_HOME/.zshrc"
+
+  run install_named "$@"
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "link $TEST_HOME/.zshrc: conflict"
+  diff <(echo portable) "$PROFILE"
+  diff <(echo 'my own zshrc') "$TEST_HOME/.zshrc"
+}
+
+@test "nvim zsh: a conflict creates no nvim or vi link" {
+  run_into_conflict nvim zsh
+  diff /dev/null <(home_links)
+}
+
+@test "zsh nvim: a conflict creates no nvim or vi link" {
+  run_into_conflict zsh nvim
+  diff /dev/null <(home_links)
+}
+
+@test "nvim zsh: a conflict leaves nvim and vi links on the older version" {
+  old_link nvim .local/nvim/v0.0.1/bin/nvim
+  old_link vi .local/nvim/v0.0.1/bin/nvim
+
+  run_into_conflict nvim zsh
+
+  assert_link nvim "$TEST_HOME/.local/nvim/v0.0.1/bin/nvim"
+  assert_link vi "$TEST_HOME/.local/nvim/v0.0.1/bin/nvim"
+  diff <(printf '%s\n' .local/bin/nvim .local/bin/vi) <(home_links)
+}
+
+@test "zsh nvim: a conflict leaves nvim and vi links on the older version" {
+  old_link nvim .local/nvim/v0.0.1/bin/nvim
+  old_link vi .local/nvim/v0.0.1/bin/nvim
+
+  run_into_conflict zsh nvim
+
+  assert_link nvim "$TEST_HOME/.local/nvim/v0.0.1/bin/nvim"
+  assert_link vi "$TEST_HOME/.local/nvim/v0.0.1/bin/nvim"
+  diff <(printf '%s\n' .local/bin/nvim .local/bin/vi) <(home_links)
+}
+
+@test "once the conflicting file is moved away, the same command moves nvim and vi to the pin" {
+  old_link nvim .local/nvim/v0.0.1/bin/nvim
+  old_link vi .local/nvim/v0.0.1/bin/nvim
+  run_into_conflict nvim zsh
+  mv "$TEST_HOME/.zshrc" "$TEST_HOME/zshrc.mine"
+
+  run install_named nvim zsh
+
+  [ "$status" -eq 0 ]
+  assert_link nvim "$NVIM_BIN"
+  assert_link vi "$NVIM_BIN"
+  [ "$(readlink "$TEST_HOME/.zshrc")" = "$REPO/.zshrc" ]
+  diff <(echo portable) "$PROFILE"
+}
+
 @test "a Neovim failure in a named run links nothing and keeps the profile file" {
   echo local >"$PROFILE"
 
