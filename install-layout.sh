@@ -168,7 +168,8 @@ dotfiles_read_profile_file() {
 
 # dotfiles_plan_links <profile> <os> <settings>
 # Prints lines: setting<TAB>home_path<TAB>repo_relative_path
-# The settings may include ones the profile does not have.
+# The settings may include ones the profile does not have. A link that several of
+# them need is printed once, for one of them.
 dotfiles_plan_links() {
   local profile="$1"
   local os="$2"
@@ -177,17 +178,18 @@ dotfiles_plan_links() {
   for setting in $3; do
     case "$setting" in
       bash)
-        files='.bashrc .bash_profile .bash_aliases'
+        files='.bashrc .bash_profile .bash_aliases .git-files.sh'
         if [[ "$os" == linux ]]; then
           files="$files .bashrc-linux .bash_aliases-linux"
         elif [[ "$os" == darwin ]]; then
           files="$files .bashrc-darwin .bash_aliases-darwin"
         fi
-        if [[ "$profile" == local ]]; then
-          files="$files .git-prompt.sh .git-completion.bash"
-        fi
         ;;
-      zsh) files='.zshenv .zprofile .zshrc .lscolors' ;;
+      zsh)
+        files='.zshenv .zprofile .zshrc .lscolors'
+        # bash and zsh share this file; plan its link once.
+        dotfiles_has_word "$3" bash || files="$files .git-files.sh"
+        ;;
       tmux)
         files='.tmux.conf'
         # tmux-project builds the sessions iTerm2 shows with -CC: local only.
