@@ -6,7 +6,8 @@ setup() {
   load helpers
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   TEST_HOME="$BATS_TEST_TMPDIR/home"
-  mkdir "$TEST_HOME"
+  FAKE_BIN="$BATS_TEST_TMPDIR/bin"
+  mkdir "$TEST_HOME" "$FAKE_BIN"
 }
 
 # nerd_font_after <zsh|bash> [VAR=value...] — sources that shell's interactive
@@ -98,9 +99,10 @@ prompt_of_bash() {
 }
 
 # in_bash <option> <command> — runs the command in an interactive bash started
-# with that option (-i, or -il for a login shell) on the linked bash settings.
+# with that option (-i, or -il for a login shell) on the linked bash settings,
+# with the test's fake commands first on PATH.
 in_bash() {
-  time_limited env -i HOME="$TEST_HOME" PATH=/usr/bin:/bin \
+  time_limited env -i HOME="$TEST_HOME" PATH="$FAKE_BIN:/usr/bin:/bin" \
     "$(command -v bash)" "$1" -c "$2" </dev/null
 }
 
@@ -124,8 +126,6 @@ EOF
 
 @test "bash reads .bash_aliases exactly once on macOS and on Linux" {
   local os
-  FAKE_BIN="$BATS_TEST_TMPDIR/bin"
-  mkdir "$FAKE_BIN"
   link_bash_settings
   rm "$TEST_HOME/.bash_aliases"
   echo 'echo read >>~/reads' >"$TEST_HOME/.bash_aliases"
@@ -133,8 +133,7 @@ EOF
   for os in Darwin Linux; do
     fake_os "$os"
     rm -f "$TEST_HOME/reads"
-    time_limited env -i HOME="$TEST_HOME" PATH="$FAKE_BIN:/usr/bin:/bin" \
-      "$(command -v bash)" -ic true </dev/null
+    in_bash -i true
     diff <(echo read) "$TEST_HOME/reads"
   done
 }
@@ -142,12 +141,16 @@ EOF
 @test "bash starts without an error when there is no .bashrc-local" {
   local option
   link_bash_settings
+  # On macOS .bashrc-darwin reads this file, and warns when there is no brew.
+  ln -s "$REPO/.git-completion.bash" "$TEST_HOME/.git-completion.bash"
+  fake_command brew ''
 
   for option in -i -il; do
-    run in_bash "$option" '. ~/.bashrc'
+    # Read once more with its output in a file: at the start, bash itself
+    # complains that it has no terminal.
+    run in_bash "$option" '. ~/.bashrc >~/printed 2>&1'
     [ "$status" -eq 0 ]
-    # Any complaint about the missing file would name it.
-    assert_output_lacks 'bashrc-local'
+    diff /dev/null "$TEST_HOME/printed"
   done
 }
 
