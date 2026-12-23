@@ -25,6 +25,7 @@
 - tmux の中の Neovim は（`portable` 以外）、自分のペインのオプション `@nvim_server` に `v:servername` を非同期で書く。`~/.tmux.conf` のダブルクリックはこれで Neovim を探す。
 - 外部コマンドを呼ぶ `!` マップは `g:dotfiles_profile` や `has('unix')` でガードする。
 - コマンドを実行するマップに素の矢印キーを使わない。`mouse=` では、ターミナルがスクロールを矢印キーとして送ることがある。
+- 個人のスニペットはリポに入れない。置き場は、Neovim では `stdpath('config')` の `snippets`、Vim では `~/.vim/snippets`。無くても作らず、起動時に何も表示しない。
 - 配色（nord）は `nvim/colors.vim` に置き、プラグインが揃っているときだけ読む。`tree.lua` と同じくリンクしない。ほかのプラグインが無くても読める（テストがこれだけを読み込む）。
 - lint は ALE に任せ、保存時だけ走らせる。`perl -c` はファイル内のコードを実行するので、開いただけでは走らせない。
 - CloudFormation テンプレートはファイル名でなく中身で判定する。YAML の最上位に `AWSTemplateFormatVersion` / `Resources` / `Transform` のいずれかがあるもの（JSON は対象外）。`cfn-lint` が無いマシンでは判定しない。
