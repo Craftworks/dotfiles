@@ -73,7 +73,8 @@ teardown() {
   }
 }
 
-# all_gone [<process group id>...]
+# all_gone [<process group id>...] — succeeds when none of the process groups has
+# a process left, and so when none is given. Else prints the first that has one.
 all_gone() {
   local group
   for group in "$@"; do
@@ -165,12 +166,13 @@ type_mouse() {
   in_driver send-keys -t normal: -l "$events"
 }
 
-# shows <text> — succeeds when the client named normal has the text on its
-# screen.
+# shows <in_tmux|in_driver> <pane> <regular expression> — succeeds when a line
+# on the screen of that tmux's pane matches. The pane normal: of the driver is
+# the screen of the client named normal.
 shows() {
   local screen
-  screen="$(in_driver capture-pane -p -t normal:)"
-  grep -qF -- "$1" <<<"$screen" || {
+  screen="$("$1" capture-pane -p -t "$2")"
+  grep -q -- "$3" <<<"$screen" || {
     printf 'the screen has:\n%s\n' "$screen"
     return 1
   }
@@ -221,7 +223,7 @@ shows() {
 @test "a drag copies the selected text to the terminal's clipboard by OSC 52" {
   start_session "echo 'alpha bravo charlie'; exec cat"
   attach_client normal
-  wait_until shows 'alpha bravo charlie'
+  wait_until shows in_driver normal: 'alpha bravo charlie'
 
   # tmux has to start the selection before the button comes up, as it does for
   # a hand; one write with all of the drag is over too soon.
@@ -246,8 +248,8 @@ shows() {
   nvim_pane="$(in_tmux split-window -d -h -P -F '#{pane_id}' -t test: \
     "exec nvim -i NONE --cmd 'set runtimepath^=$BATS_TEST_TMPDIR/stubs' -u '$REPO/nvim/init.vim'")"
   attach_client normal
-  wait_until shows 'see notes.txt:3'
-  wait_until shows '[No Name]'
+  wait_until shows in_driver normal: 'see notes\.txt:3'
+  wait_until shows in_driver normal: '\[No Name\]'
   wait_until neovim_is_recorded "$nvim_pane"
 
   type_mouse '0;7;2M' '0;7;2m' '0;7;2M' '0;7;2m'
@@ -255,20 +257,10 @@ shows() {
   wait_until prints 1 in_tmux display-message -p -t "$nvim_pane" '#{pane_active}'
   # The status line of init.vim has the file on its left, and the line and
   # column on its right.
-  wait_until neovim_is_at "$nvim_pane" 'notes\.txt .* 3,1 '
+  wait_until shows in_tmux "$nvim_pane" 'notes\.txt .* 3,1 '
 }
 
 # neovim_is_recorded <pane> — succeeds when the pane has its Neovim's server.
 neovim_is_recorded() {
   [ -n "$(in_tmux display-message -p -t "$1" '#{@nvim_server}')" ]
-}
-
-# neovim_is_at <pane> <regular expression for the status line>
-neovim_is_at() {
-  local screen
-  screen="$(in_tmux capture-pane -p -t "$1")"
-  grep -q -- "$2" <<<"$screen" || {
-    printf 'the pane has:\n%s\n' "$screen"
-    return 1
-  }
 }
