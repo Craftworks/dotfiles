@@ -3,6 +3,10 @@
 
 local api = require("nvim-tree.api")
 
+-- Loading tabline.lua, next to this file, also turns its tab line on.
+local here = vim.fn.fnamemodify(debug.getinfo(1, "S").source:sub(2), ":p:h")
+local file_windows = dofile(here .. "/tabline.lua").file_windows
+
 -- nvim-tree's default maps, except that <C-k> (info) waits for a second key, so
 -- that the repo's <C-k><C-k> works here too.
 local function on_attach(buf)
@@ -88,15 +92,6 @@ vim.api.nvim_create_autocmd("VimEnter", {
   end,
 })
 
--- The current tab's windows that show an ordinary file: not the tree, help,
--- quickfix, a terminal or a floating window.
-local function file_windows()
-  return vim.tbl_filter(function(win)
-    return vim.api.nvim_win_get_config(win).relative == ""
-      and vim.bo[vim.api.nvim_win_get_buf(win)].buftype == ""
-  end, vim.api.nvim_tabpage_list_wins(0))
-end
-
 -- Runs fn once the command being executed, and any prompt of it, is over.
 local function after_command(fn)
   vim.api.nvim_create_autocmd("SafeState", {
@@ -120,7 +115,7 @@ vim.api.nvim_create_autocmd("QuitPre", {
   group = group,
   callback = function()
     local win = vim.api.nvim_get_current_win()
-    local files = file_windows()
+    local files = file_windows(0)
     if vim.bo.filetype == "NvimTree" then
       -- Quitting the tree window closes the tree as q does: in every tab.
       if #files > 0 then
