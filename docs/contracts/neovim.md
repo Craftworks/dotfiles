@@ -13,7 +13,7 @@
 
 1. `init.vim` のリンク後に、`plug.vim` を `stdpath('data')/site/autoload/` に置く。checksum が合わなければ上書きする。
 2. `nvim --headless "+PlugInstall! --sync" +qa`。`!` が無いと、ピンを変えてもインストール済みのプラグインは動かない。
-3. headless の Neovim で `nvim/check-plugins.vim` を読み、`g:plugs` の各ディレクトリがあり、その HEAD がピンと同じことを確かめる（clone やピンへの移動に失敗しても PlugInstall は 0 を返し得る）。違うプラグインは名前を表示する。プラグイン内のローカルの変更は捨てない。
+3. headless の Neovim で `nvim/check-plugins.vim` を読み、`g:plugs` の各ディレクトリがあり、`commit` を指定したプラグインの HEAD がピンと同じことを確かめる（clone やピンへの移動に失敗しても PlugInstall は 0 を返し得る）。違うプラグインは名前を表示する。プラグイン内のローカルの変更は捨てない。
 4. どこかで失敗したら非ゼロで終了し、再実行できることを表示する。
 
 ## `nvim/init.vim`
