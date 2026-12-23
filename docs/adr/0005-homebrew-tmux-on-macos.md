@@ -14,4 +14,4 @@ macOS では tmux をダウンロードせず、`PATH` 上の tmux（Homebrew �
 
 - macOS の tmux のバージョンはマシンごとに違い、`brew upgrade` で変わる。
 - `~/.tmux.conf` は最低版で読める構文にとどめ、新しい構文を使うときは最低版の確認を上げる。
-- macOS の tmux は利用者が Homebrew で入れ、上げる。インストーラは確かめるだけ（[CONTRACTS.md](../../CONTRACTS.md) の tmux）。
+- macOS の tmux は利用者が Homebrew で入れ、上げる。インストーラは確かめるだけ（[docs/contracts/tmux.md](../contracts/tmux.md)）。

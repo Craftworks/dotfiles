@@ -2,9 +2,9 @@
 
 ## 作業の進め方
 
-- 作業前に [CONTRACTS.md](CONTRACTS.md) を読む。実装の契約はそこにある。
+- 作業前に [CONTRACTS.md](CONTRACTS.md) を読み、続けて、その索引が触るパスに挙げる `docs/contracts/` の文書を読む。実装の契約はそこにある。
 - 原因が依存先（プラグイン、外部ツール）にある挙動は直さない。回避コードを書かず、PR に制限として書く。回避が必要だと考えたら、着手前に聞く。
-- 挙動を変えたら、同じコミットで CONTRACTS.md と [SPEC.md](SPEC.md) の記述を直す。未実装だった機能ができたら、SPEC の「未実装」の注記を外す。
+- 挙動を変えたら、同じコミットで契約（CONTRACTS.md か `docs/contracts/` の文書）と [SPEC.md](SPEC.md) の記述を直す。未実装だった機能ができたら、SPEC の「未実装」の注記を外す。
 - インストール手順が変わったら [README.md](README.md) を直す。
 - 終える前に macOS で `scripts/check` を実行し、通ることを確かめる。CI は Linux だけで走る。
 - 進捗は GitHub Issues で管理し、文書には書かない。
@@ -13,7 +13,8 @@
 
 - **SPEC.md**: 公開用。何が入るかだけ。実装の規則、経緯、選定理由、非目標は書かない。
 - **README.md**: インストールの入口だけ。
-- **CONTRACTS.md**: 実装の契約。
+- **CONTRACTS.md**: 実装の契約のうち、リポジトリ全体の規則とピン留め、`docs/contracts/` の索引。
+- **docs/contracts/**: 道具ごとの実装の契約。1 つの規則は 1 つの文書にだけ書く。文書を足したら、対象のパスと一緒に CONTRACTS.md の索引に載せる。
 - **.out-of-scope/**: やらないことと、その理由。
 - **docs/adr/**: 決定とその理由。
 - **GLOSSARY.md**: 用語。
