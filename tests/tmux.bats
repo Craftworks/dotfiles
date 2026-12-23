@@ -138,9 +138,12 @@ has_bytes() {
 }
 
 # start_session <sh command> — starts the tested tmux with one session, test,
-# whose window, work, runs the command in the test's HOME.
+# whose window, work, runs the command in the test's HOME. The mouse and the
+# clipboard are off until ~/.tmux.conf is read: tmux may have them on by
+# default, which would hide that the file no longer sets them.
 start_session() {
-  in_tmux new-session -d -s test -n work -x 100 -y 29 -c "$TEST_HOME" "$1"
+  printf '%s\n' 'set -g mouse off' 'set -s set-clipboard off' >"$BATS_TEST_TMPDIR/off.conf"
+  in_tmux -f "$BATS_TEST_TMPDIR/off.conf" -f "$TEST_HOME/.tmux.conf" new-session -d -s test -n work -x 100 -y 29 -c "$TEST_HOME" "$1"
 }
 
 # attach_client <name> [<tmux option>] — attaches a client to the session, in a
