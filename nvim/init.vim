@@ -127,6 +127,7 @@ nnoremap <PageUp> :<C-u>tabp<Return>
 nnoremap <PageDown> :<C-u>tabn<Return>
 nnoremap <C-p> :<C-u>tabp<Return>
 nnoremap <C-n> :<C-u>tabn<Return>
+nnoremap <Space>w <C-w>w
 
 nnoremap <C-k><C-k> :<C-u>set nohlsearch<Return>
 nnoremap / :<C-u>set hlsearch<Return>/
