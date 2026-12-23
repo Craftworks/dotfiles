@@ -177,15 +177,37 @@ dotfiles_link_state() {
   return 0
 }
 
-# dotfiles_check_links <plan> — fails after naming every planned link whose
-# place holds something else. Changes nothing.
+# Prints what keeps the directory of a home path from being made: the closest
+# ancestor that is there but is no directory, such as a file or a dangling
+# symlink. Prints nothing when the directory exists or can be made.
+dotfiles_blocking_ancestor() {
+  local dir
+  dir="$(dirname "$1")"
+  while [[ ! -d "$dir" ]]; do
+    if [[ -e "$dir" || -L "$dir" ]]; then
+      printf '%s\n' "$dir"
+      return 0
+    fi
+    dir="$(dirname "$dir")"
+  done
+}
+
+# dotfiles_check_links <plan> — fails after naming every planned link that has
+# something else in its place, or something that is no directory above it. A
+# dangling symlink in a link's own place is no conflict: linking replaces it.
+# Changes nothing.
 dotfiles_check_links() {
-  local setting home rel conflict=0
+  local setting home rel blocker conflict=0
 
   while IFS=$'\t' read -r setting home rel; do
     [[ -n "$rel" ]] || continue
     if [[ "$(dotfiles_link_state "$home" "${DOTFILES_ROOT}/${rel}")" == conflict ]]; then
       dotfiles_msg "dotfiles install: link $home: conflict — exists and is not a symlink to ${DOTFILES_ROOT}/${rel}; move it away and re-run"
+      conflict=1
+    fi
+    blocker="$(dotfiles_blocking_ancestor "$home")"
+    if [[ -n "$blocker" ]]; then
+      dotfiles_msg "dotfiles install: link $home: conflict — $blocker is in the way and is not a directory; move it away and re-run"
       conflict=1
     fi
   done <<<"$1"

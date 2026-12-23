@@ -149,6 +149,46 @@ assert_portable_install() {
   diff <(printf '%s\n' .bashrc .zshrc) <(ls -A "$TEST_HOME")
 }
 
+@test "a file where a link needs a directory is a conflict, and nothing is changed" {
+  fake_command curl "touch '$BATS_TEST_TMPDIR/curl-ran'; exit 7"
+  echo 'not a directory' >"$TEST_HOME/.config"
+
+  run install_answering portable
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "link $TEST_HOME/.config/nvim/init.vim: conflict — $TEST_HOME/.config "
+  assert_output_contains 'move it away and re-run'
+  assert_output_contains 'Nothing was changed'
+  diff <(echo .config) <(ls -A "$TEST_HOME")
+  diff <(echo 'not a directory') "$TEST_HOME/.config"
+  [ ! -e "$BATS_TEST_TMPDIR/curl-ran" ]
+}
+
+@test "a dangling symlink where a link needs a directory is a conflict too" {
+  mkdir "$TEST_HOME/.config"
+  ln -s "$TEST_HOME/gone" "$TEST_HOME/.config/nvim"
+
+  run install_answering portable
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "link $TEST_HOME/.config/nvim/init.vim: conflict — $TEST_HOME/.config/nvim "
+  diff <(echo .config) <(ls -A "$TEST_HOME")
+}
+
+@test "a symlink to a directory above a link, and a dangling one in its place, are no conflicts" {
+  fake_pinned_nvim
+  mkdir "$TEST_HOME/dotconfig"
+  ln -s dotconfig "$TEST_HOME/.config"
+  ln -s "$TEST_HOME/gone" "$TEST_HOME/.zshrc"
+
+  run install_answering portable
+
+  [ "$status" -eq 0 ]
+  [ "$(readlink "$TEST_HOME/.config")" = dotconfig ]
+  [ "$(readlink "$TEST_HOME/dotconfig/nvim/init.vim")" = "$REPO/nvim/init.vim" ]
+  [ "$(readlink "$TEST_HOME/.zshrc")" = "$REPO/.zshrc" ]
+}
+
 @test "a file that appears during the Neovim step stops the run and is not replaced" {
   # The installer runs the downloaded nvim once, to check it, before linking.
   RELEASE="$BATS_TEST_TMPDIR/release"
@@ -370,16 +410,19 @@ assert_portable_install() {
 }
 
 @test "a link that cannot be created ends the linking step as stopped" {
+  [ "$(id -u)" -ne 0 ] || skip 'root can write to any directory'
   echo portable >"$PROFILE"
   fake_pinned_nvim
-  echo 'not a directory' >"$TEST_HOME/.config"
+  mkdir "$TEST_HOME/.config"
+  chmod 555 "$TEST_HOME/.config"
 
   run install_named nvim
+  chmod 755 "$TEST_HOME/.config"
 
   [ "$status" -ne 0 ]
   assert_output_contains "could not link $TEST_HOME/.config/nvim/init.vim"
   assert_step_outcome 4 stopped
-  diff <(echo 'not a directory') "$TEST_HOME/.config"
+  [ -z "$(ls -A "$TEST_HOME/.config")" ]
 }
 
 @test "a conflict in a first named run changes nothing, profile file included" {
