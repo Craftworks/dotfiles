@@ -24,7 +24,7 @@ install_named_answering() {
     PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" "$@" <<<"$answer"
 }
 
-# assert_step_outcome <step number> done|skipped — the step ended with this
+# assert_step_outcome <step number> done|skipped|stopped — the step ended with this
 # outcome, reported once, and with no other.
 assert_step_outcome() {
   local outcomes
@@ -119,7 +119,7 @@ assert_portable_install() {
 
   [ "$status" -ne 0 ]
   assert_output_contains "link $TEST_HOME/.zshrc: conflict"
-  assert_output_contains 'move each file named above away, then re-run'
+  assert_output_contains 'move it away and re-run'
   assert_output_contains 'Nothing was changed'
   diff <(echo .zshrc) <(ls -A "$TEST_HOME")
   diff <(echo 'my own zshrc') "$TEST_HOME/.zshrc"
@@ -161,9 +161,10 @@ assert_portable_install() {
 
   [ "$status" -ne 0 ]
   assert_output_contains "link $TEST_HOME/.zshrc: conflict"
-  assert_output_contains 'move each file named above away, then re-run'
+  assert_output_contains 'move it away and re-run'
+  assert_step_outcome 3 done
+  assert_step_outcome 4 stopped
   assert_output_lacks 'Nothing was changed'
-  assert_output_lacks 'no changes'
   diff <(echo 'my own zshrc') "$TEST_HOME/.zshrc"
   # What was done before the links stays; no dotfile is linked.
   diff <(printf '%s\n' .local/bin/nvim .local/bin/vi) <(home_links)
@@ -366,6 +367,19 @@ assert_portable_install() {
   assert_output_contains 'installed settings: zsh'
   diff <(printf '%s\n' .lscolors .zprofile .zshenv .zshrc) <(home_links)
   diff <(echo portable) "$PROFILE"
+}
+
+@test "a link that cannot be created ends the linking step as stopped" {
+  echo portable >"$PROFILE"
+  fake_pinned_nvim
+  echo 'not a directory' >"$TEST_HOME/.config"
+
+  run install_named nvim
+
+  [ "$status" -ne 0 ]
+  assert_output_contains "could not link $TEST_HOME/.config/nvim/init.vim"
+  assert_step_outcome 4 stopped
+  diff <(echo 'not a directory') "$TEST_HOME/.config"
 }
 
 @test "a conflict in a first named run changes nothing, profile file included" {

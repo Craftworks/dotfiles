@@ -185,7 +185,7 @@ dotfiles_check_links() {
   while IFS=$'\t' read -r setting home rel; do
     [[ -n "$rel" ]] || continue
     if [[ "$(dotfiles_link_state "$home" "${DOTFILES_ROOT}/${rel}")" == conflict ]]; then
-      dotfiles_msg "dotfiles install: link $home: conflict — exists and is not a symlink to ${DOTFILES_ROOT}/${rel}"
+      dotfiles_msg "dotfiles install: link $home: conflict — exists and is not a symlink to ${DOTFILES_ROOT}/${rel}; move it away and re-run"
       conflict=1
     fi
   done <<<"$1"
@@ -194,14 +194,11 @@ dotfiles_check_links() {
 
 # dotfiles_apply_symlinks <plan> — creates the planned links that are missing.
 # Checks the plan again first, because a file may have appeared since the early
-# check; on a conflict it ends the run without creating any link. Call it plainly,
-# not in a condition: a failed mkdir or ln stops the run through set -e.
+# check; on a conflict it fails without creating any link. Also fails, saying why,
+# at the first link it cannot create; links made before that stay.
 dotfiles_apply_symlinks() {
   local setting home rel repo_abs
-  if ! dotfiles_check_links "$1"; then
-    dotfiles_msg 'dotfiles install: stopped at step 4/5 — move each file named above away, then re-run. No dotfile was linked; the steps reported above as done are kept'
-    exit 1
-  fi
+  dotfiles_check_links "$1" || return 1
 
   local created=0
   local unchanged=0
@@ -215,8 +212,10 @@ dotfiles_apply_symlinks() {
       continue
     fi
 
-    mkdir -p "$(dirname "$home")"
-    ln -sfn "$repo_abs" "$home"
+    if ! mkdir -p "$(dirname "$home")" || ! ln -sfn "$repo_abs" "$home"; then
+      dotfiles_msg "dotfiles install: link $home: could not link $home -> $repo_abs (see the error above); check that $(dirname "$home") is a writable directory and re-run"
+      return 1
+    fi
     dotfiles_msg "dotfiles install: link $home: created -> $repo_abs"
     created=$((created + 1))
   done <<<"$1"
@@ -923,17 +922,17 @@ main() {
   else
     settings="$(dotfiles_profile_settings "$profile")"
   fi
+  dotfiles_msg "dotfiles install: step 2/5 select profile — done ($(( $(date +%s) - start_ts ))s)"
 
   # The one plan of this run: checked here, before anything changes, and linked
   # in step 4.
   if [[ "$os" == darwin || "$os" == linux ]]; then
     plan="$(dotfiles_plan_links "$profile" "$os" "$settings" | dotfiles_skip_missing)"
     if ! dotfiles_check_links "$plan"; then
-      dotfiles_msg 'dotfiles install: stopped — move each file named above away, then re-run. Nothing was changed'
+      dotfiles_msg 'dotfiles install: stopped — the files above are in the way of the dotfile links. Nothing was changed'
       exit 1
     fi
   fi
-  dotfiles_msg "dotfiles install: step 2/5 select profile — done ($(( $(date +%s) - start_ts ))s)"
 
   # Neovim comes before the profile write: if it fails, ~/.dotfiles-profile
   # is left exactly as it was.
@@ -964,7 +963,10 @@ main() {
   fi
 
   if [[ "$os" == darwin || "$os" == linux ]]; then
-    dotfiles_apply_symlinks "$plan"
+    if ! dotfiles_apply_symlinks "$plan"; then
+      dotfiles_msg "dotfiles install: stopped at step 4/5 ($(( $(date +%s) - start_ts ))s); $PROFILE_FILE and the items reported above as created / done are kept — fix the error above and re-run"
+      exit 1
+    fi
   else
     dotfiles_msg 'dotfiles install: symlinks skipped (non-Unix OS)'
   fi
