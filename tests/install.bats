@@ -24,6 +24,17 @@ install_named_answering() {
     PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" "$@" <<<"$answer"
 }
 
+# assert_step_outcome <step number> done|skipped — the step ended with this
+# outcome, reported once, and with no other.
+assert_step_outcome() {
+  local outcomes
+  outcomes="$(sed -nE "s#.*step $1/5 .* — (done|skipped) .*#\1#p; s#.*stopped at step $1/5 .*#stopped#p" <<<"$output")"
+  [ "$outcomes" = "$2" ] || {
+    printf 'step %s/5 ended with: %s, expected %s\n--- output ---\n%s\n' "$1" "${outcomes:-nothing}" "$2" "$output"
+    return 1
+  }
+}
+
 PORTABLE_DARWIN_DOTFILES='.bash_aliases
 .bash_aliases-darwin
 .bash_profile
@@ -202,6 +213,54 @@ assert_portable_install() {
   assert_output_contains 'installed settings: zsh'
   assert_output_contains 'ensure Neovim — skipped (nvim not named)'
   assert_output_contains 'vim-plug and Neovim plugins — skipped (nvim not named)'
+}
+
+@test "without nvim, the Neovim and plugin steps end as skipped, not done" {
+  echo portable >"$PROFILE"
+
+  run install_named zsh
+
+  [ "$status" -eq 0 ]
+  assert_step_outcome 3 skipped
+  assert_step_outcome 4 done
+  assert_step_outcome 5 skipped
+}
+
+@test "with nvim, the Neovim and plugin steps end as done, plugins or not" {
+  fake_os Linux
+  fake_pinned_nvim
+  fake_plug_vim
+
+  echo portable >"$PROFILE"
+  run install_named nvim
+  [ "$status" -eq 0 ]
+  assert_output_contains 'vim-plug — skipped (profile portable)'
+  assert_step_outcome 3 done
+  assert_step_outcome 5 done
+
+  echo server >"$PROFILE"
+  run install_named nvim
+  [ "$status" -eq 0 ]
+  assert_step_outcome 3 done
+  assert_step_outcome 5 done
+}
+
+@test "steps that do not apply to the OS end as skipped, not done" {
+  fake_os MINGW64_NT-10.0
+
+  # The first run still writes the profile file, so its step 4 is done.
+  run install_answering portable
+  [ "$status" -eq 0 ]
+  assert_step_outcome 3 skipped
+  assert_step_outcome 4 done
+  assert_step_outcome 5 skipped
+
+  run install_named nvim
+  [ "$status" -eq 0 ]
+  assert_step_outcome 3 skipped
+  assert_step_outcome 4 skipped
+  assert_step_outcome 5 skipped
+  [ -z "$(home_links)" ]
 }
 
 @test "order and repeats of names do not matter" {
