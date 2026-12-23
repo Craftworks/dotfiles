@@ -34,8 +34,9 @@ pin() {
 
 # time_limited <command> [<argument>...] — runs the command and returns its exit
 # status. One that has not ended after 10 seconds is killed, and the status is
-# 124. For editors, which can wait for input forever. Perl, because macOS has no
-# timeout command, and a timer inside the editor does not fire while it is busy.
+# 124. For programs that can wait for input forever: editors and interactive
+# shells. Perl, because macOS has no timeout command, and a timer inside an
+# editor does not fire while it is busy.
 time_limited() {
   perl -e '
     my $pid = fork // die "time_limited: cannot fork: $!\n";
@@ -49,6 +50,37 @@ time_limited() {
     waitpid $pid, 0;
     exit($? & 127 ? 128 + ($? & 127) : $? >> 8);
   ' -- "$@"
+}
+
+# stub_plugins <directory> — makes the directory, with stand-ins for vim-plug and
+# the plugins. With it first on 'runtimepath', nvim/init.vim loads in full and
+# shows no message with a profile other than portable. The path must have no
+# single quote.
+stub_plugins() {
+  mkdir -p "$1/autoload" "$1/colors" "$1/lua/nvim-tree"
+  # Every plugin is on disk, in the same directory.
+  cat >"$1/autoload/plug.vim" <<STUB
+function! plug#begin() abort
+  let g:plugs = {}
+  command! -nargs=+ Plug call s:add(<args>)
+endfunction
+function! s:add(repo, ...) abort
+  let name = get(get(a:000, 0, {}), 'as', fnamemodify(a:repo, ':t'))
+  let g:plugs[name] = {'dir': '$1/'}
+endfunction
+function! plug#end() abort
+endfunction
+STUB
+  # The parts of the plugins that run while the config loads and at :quit. nord
+  # is for a Neovim that finds 24-bit colour in its terminal.
+  echo "let g:colors_name = 'nord'" >"$1/colors/nord.vim"
+  echo 'return { tree = { is_visible = function() return false end } }' >"$1/lua/nvim-tree/api.lua"
+  local module
+  for module in nord nvim-tree/init mini.diff neogit; do
+    module="$1/lua/${module//.//}.lua"
+    mkdir -p "${module%/*}"
+    echo 'return { setup = function() end }' >"$module"
+  done
 }
 
 # The assertions look for fixed text in output, which bats' run sets, and print

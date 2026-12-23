@@ -8,26 +8,35 @@
 - `install.sh` と `uninstall.sh` は別プロセスで一時の `HOME` を相手に実行し、終了ステータス、メッセージ、できたリンクとプロファイルファイルで確かめる。内部の関数は呼ばない。
 - ネットワーク、開発者の `HOME`、XDG ディレクトリ、`PATH` を持ち込まない。システムに何が入っているか（`/usr/bin` の tmux、bash-completion など）とホスト名の長さも前提にしない。
 - vim-plug の取得、PlugInstall、`nvim/check-plugins.vim` はダウンロードと本物の Neovim が要るので手で確かめる。`bats` は偽の `plug.vim` と `nvim` で通す。
-- フォントの取得は、偽の `curl`（テストが作る小さな `Meslo.tar.xz` を返す）、偽の `sha256sum`、本物の `tar` で確かめる。実物のダウンロード（ピンとアーカイブ内のファイル名）は手で確かめる。Neovide の `guifont` は自動テストせず、目で確かめる。
+- `install.sh` と `uninstall.sh` のテストのダウンロードは、`tests/installer-helpers.bash` の 1 つの偽のダウンロード（`curl` と `sha256sum`）が答える。一時の `HOME` の準備が、何も登録せずに置く。テストは `serve <URL の一部> <ファイル>` で返すファイルを、`match_pin <ファイル> <ピンのキー>` でピンと一致する内容を登録する。登録の順は結果を変えない。登録していない URL と、登録した 2 つの違うファイルに当たる URL は `curl exit=7` で失敗し、登録していない内容はどのピンとも一致しない。呼び出しはすべて `$CURL_LOG` に残り、1 度も呼ばれなければこのファイルは無い。ほかの場所に偽の `sha256sum` や、ファイルを返す偽の `curl` を書かない。失敗するだけの `curl` に替えるのはよい。
+- フォントの取得は、テストが作る小さな `Meslo.tar.xz` を返す偽のダウンロードと、本物の `tar` で確かめる。実物のダウンロード（ピンとアーカイブ内のファイル名）は手で確かめる。Neovide の `guifont` は自動テストせず、目で確かめる。
 - `uninstall.sh` の確認への答えは、端末が要るので手で確かめる。
-- `nvim/init.vim` の全体は、`local` のプロファイルを置いた一時の `HOME` で、開発者の `PATH` の本物の Vim と Neovim（無いほうのテストは skip）に、vim-plug とプラグインの代わりのスタブと一緒に読み込ませ、エラーもメッセージも出ないことと、個人のスニペットの置き場で確かめる（`tests/nvim-init.bats`）。
-- エディタを起動するテストは、`tests/helpers.bash` の `time_limited` を通す。終わらないエディタは止められ、テストは失敗する。
+- `nvim/init.vim` の全体は、`local` のプロファイルを置いた一時の `HOME` で、開発者の `PATH` の本物の Vim と Neovim（無いほうのテストは skip）に、vim-plug とプラグインの代わりのスタブと一緒に読み込ませ、エラーもメッセージも出ないことと、個人のスニペットの置き場で確かめる（`tests/nvim-init.bats`）。すべての `Plug` 行に 40 桁の commit があることも、同じファイルのテストが `init.vim` の文字列で確かめる。
+- エディタを起動するテストと、サンドボックスでシェルを起動するテストは、`tests/helpers.bash` の `time_limited` を通す。終わらないものは止められ、テストは失敗する。tmux のペインで起動するもの（`tests/tmux.bats`）だけは、テストの時間の上限と後片付けで止める。
 - 配色（`nvim/colors.vim`）は、開発者の `PATH` の本物の Neovim（無ければ skip）で、2 つのスキームの代わりの小さなスタブを読み込ませ、できたハイライトで確かめる（`tests/nvim-colors.bats`）。
 - 本物のスキームと端末が要るものは、配色かピンを変えるたびに手で確かめる: 24 ビット色と 256 色でのタブ行、diff、`<Space>d`、ファイルツリー、Neogit。Neovide と素の Vim。SSH 先の tmux でどちらのスキームになるか。
 - タブ行（`nvim/tabline.lua`）は、本物の Neovim（無ければ skip）でプラグインなしに読み込み、ツリーの代わりのウィンドウを開いて、画面に描かれた行で確かめる（`tests/nvim-tabline.bats`）。ツリーが無いときはタブの数と画面の幅を変えながら、既定のタブ行と 1 マスずつ比べる。本物のツリー、Neogit、配色、Neovide でのタブ行は、`tabline.lua` かピンを変えるたびに目で確かめる。
 - ファイルツリーの挙動（`nvim/tree.lua`）も、ピンした Neovim とプラグインが要るので手で確かめる。
 - mini.diff と Neogit のキー（`nvim/git.lua`。`<Space>d`、`<Space>g`、mini.diff の既定のキー）も同じ理由で、ピンを変えるたびに手で確かめる。
-- シェルの起動ファイルが決める環境変数と bash のプロンプトは、一時の `HOME` を相手に読み込ませて確かめる（`tests/shell.bats`）。
-- `download-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
-- Linux の tmux の取得は、フォントと同じく、偽の `curl`（テストが作る、`tmux` 1 ファイルだけのアーカイブを返す）、偽の `sha256sum`、本物の `tar`、OS とアーキテクチャを返す偽の `uname` で確かめる。macOS の確認は偽の `tmux -V` で確かめる。
+- シェルの起動ファイルが決める環境変数、bash のエイリアスとプロンプト、`~/.bashrc-local` による上書きは、一時の `HOME` を相手に読み込ませて確かめる（`tests/shell.bats`）。
+- Homebrew の無い Mac での bash と zsh の起動は、`install.sh` で `local` のとおりにリンクした一時の `HOME` と、`sandbox-exec` で `/opt/homebrew` と `/etc/paths.d`（Homebrew のインストーラが `PATH` の設定を置く）を隠した本物のログインシェルで確かめる（`tests/shell.bats`）。bash はプロンプトが出て、Homebrew についての表示が未インストールの警告だけであること、zsh はエラーが出ず、`PATH` に `/opt/homebrew` の下が無いこと。サンドボックスの中から Homebrew が見えれば失敗する。macOS 以外、`sandbox-exec` が無いとき、`/usr/local` に Homebrew（Intel）があるときは skip する。
+- `.gitconfig` に名前とメールアドレスが無いことは、本物の `git config` で読んで確かめる（`tests/gitconfig.bats`）。README の設定コマンドは、変えるたびに、`.gitconfig` をリンクした一時の `HOME` で手で確かめる。
+- `install-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
+- Linux の tmux の取得は、フォントと同じく、テストが作る、`tmux` 1 ファイルだけのアーカイブを返す偽のダウンロード、本物の `tar`、OS とアーキテクチャを返す偽の `uname` で確かめる。macOS の確認は偽の `tmux -V` で確かめる。
 - 実物の tmux-builds のダウンロードは、ピンを変えるたびに手で確かめる: すべてのアーキテクチャで、アーカイブの sha256 がピンと一致し、中身が `tmux` 1 ファイルであること。
-- lazygit の取得も同じく、偽の `curl`（テストが作る、`LICENSE`、`README.md`、`lazygit` のアーカイブを返す）、偽の `sha256sum`、本物の `tar`、偽の `uname` で確かめる。git の版の警告は偽の `git --version` で確かめる。
+- lazygit の取得も同じく、テストが作る、`LICENSE`、`README.md`、`lazygit` のアーカイブを返す偽のダウンロード、本物の `tar`、偽の `uname` で確かめる。git の版の警告は偽の `git --version` で確かめる。
 - 実物の lazygit のダウンロードは、ピンを変えるたびに手で確かめる: すべての OS とアーキテクチャで、アーカイブの sha256 がピンと一致し、`lazygit` がアーカイブの最上位にあること。
 - `~/.tmux.conf` は本物の tmux で読み込めることを確かめる（`tests/tmux.bats`）。この tmux だけは開発者の `PATH` から探し、無いか、`install.sh` から読んだ最低版より古ければ skip する。`-S` で一時ディレクトリの下のソケットを使い、一時の `HOME` と `TMUX_TMPDIR` で動かし、動いている tmux サーバーには触れない。オプションの値は確かめない。
-- iTerm2 と `tmux -CC` での `~/.tmux.conf` の見た目と動き（配色、ステータス行と枠、マウス、コピー、ベルの通知）は、変えるたびに手で確かめる。
+- `~/.tmux.conf` の次の動きも、同じ条件と隔離で確かめる（`tests/tmux.bats`）。もう 1 つの tmux を端末の代わりにし、そのペインで確かめる側の tmux のクライアントを動かして、マウスの入力（SGR）を打ち込み、クライアントが端末に書いたバイト列を記録する。確かめる側の tmux は、`mouse` と `set-clipboard` を off にしてから `~/.tmux.conf` を読む。tmux の既定値が同じでも、設定の行が消えればテストが失敗する。
+  - ベル: 普通のクライアントは OSC 9 を受け取り、control mode のクライアントは受け取らない。
+  - ホイール: 代替画面にいてマウスを求めていないペインに、上下の矢印キーが届く。
+  - ドラッグ: 選んだ文字列が OSC 52 でクライアントの端末に届く。
+  - `ファイル:行` のダブルクリック: 動いている Neovim がそのファイルのその行を開き、そのペインに移る。開発者の `PATH` の本物の Neovim（無ければこのテストだけ skip）と、`tests/nvim-init.bats` と同じプラグインの代わりのスタブを使う。
+- このテストは決まった時間だけ待たず、条件が揃うまで上限付きで待つ。失敗しても、起こした tmux と、その中のプロセスを残さない。
+- iTerm2 と `tmux -CC` での `~/.tmux.conf` の見た目と動きは、変えるたびに手で確かめる: 配色、ステータス行と枠、マウスとコピー（OSC 52 がクリップボードに入るまで）、ベルの通知（OSC 9 が通知として出るまで）。上の自動テストに無い割り当て（prefix のキー、コピーモードのキー、代替画面でないペインのホイール、ダブルクリックのほかの分岐）も手で確かめる。
 - `tmux-project` は、リンク経由で別プロセスとして実行し、引数を記録して `list-sessions` にテストが決めたセッションを答える偽の `tmux` と、bare リポジトリと `~/.tmux-project-local` を置いた一時の `HOME` で確かめる（`tests/tmux-project.bats`）。ウィンドウに入力した ssh のコマンドは、リモートのコマンドを `sh` で実行する偽の `ssh` と、そのアカウントの偽の `tmux` で実行して確かめる。`tmux-project` にテスト用の切り替えは無く、最後の `exec tmux -CC attach` は本物の tmux に届かない。
 - `tmux-project` が作るセッション（iTerm2 のタブ、各ウィンドウの ssh と入る先のディレクトリ、Mission Control の Space の名前）は、変えるたびに手で確かめる。
-- このテストは開発者の新しい tmux で通るので、最低版より新しい構文は見逃す。`~/.tmux.conf` に新しい構文を使うときは、同じコミットで `install.sh` の macOS の最低版の確認を上げる。
+- `tests/tmux.bats` は開発者の新しい tmux で通るので、最低版より新しい構文は見逃す。`~/.tmux.conf` に新しい構文を使うときは、同じコミットで `install.sh` の macOS の最低版の確認を上げる。
 - 本物の ssh で入る Linux が要る確認は、`tests/e2e/server.sh` が起こす Debian 12 のコンテナで手で行う。受け口は `127.0.0.1` だけで、鍵だけで入れる。鍵はテスト専用で、実行するユーザーのホームに作り、リポには置かない（共有の作業ツリーでは、秘密鍵がほかのアカウントから読めることがある）。ホストのディレクトリはマウントしない。`scripts/check` からは使わない。
 - Linux での確認は、ssh も端末も要らなければ `tests/e2e/linux.sh`、要れば `tests/e2e/server.sh` を使う。`linux.sh` は、CI のランナーと同じ版の Ubuntu の使い捨てコンテナで、コミット済みのツリーに `scripts/check` と、実物をダウンロードするインストールとアンインストール（`server`）を通す。push は要らない。Linux での挙動を変えたときと、Linux で使うピンを変えたときに走らせる。確かめるのはホストのアーキテクチャだけ（Apple Silicon では arm64）。コンテナの `scripts/check` では、Neovim か Ubuntu より新しい tmux が要るテストは skip になる（CI では走る）。`scripts/check` と CI からは使わない。
 - `linux.sh` は、自分専用の colima の VM だけを使い、現在の Docker context とほかの colima プロファイルを変えない。VM は、最後の実行からしばらくすると自分で止まる（時間は `linux.sh` にある）。そのタイマーは、途中で止めた実行にも効くように、コンテナを動かす前にも掛ける。掛ける前に終わる実行は、VM を止める。

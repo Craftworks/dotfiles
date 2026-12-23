@@ -41,7 +41,7 @@ put_version() {
 install_all() {
   local style
   if [ "$1" = local ]; then
-    fake_font_release
+    fake_pinned_fonts
     for style in $FONT_STYLES; do
       place_font "$style" "pinned $style"
     done
@@ -292,7 +292,7 @@ assert_unchanged() {
 
 @test "plugins and fonts stay when the saved profile does not install them or is not valid" {
   local saved path
-  fake_font_release
+  fake_pinned_fonts
   put .local/share/nvim/plugged/theirs/file
   place_font Bold 'pinned Bold'
 
@@ -358,7 +358,8 @@ assert_unchanged() {
 @test "overrides, editor history, lazygit's state and Homebrew's tmux are kept" {
   local path
   install_all local Darwin
-  local kept='.config/lazygit/state.yml
+  local kept='.bashrc-local
+.config/lazygit/state.yml
 .local/bin/tmux
 .local/share/nvim/shada/main.shada
 .local/state/nvim/undo/file

@@ -1,40 +1,20 @@
 #!/usr/bin/env bats
 # Loads the whole nvim/init.vim with profile local in a real Vim and a real
 # Neovim, the ones on the developer's PATH (each test is skipped without its
-# editor), with a stand-in for vim-plug and one for all the plugins.
+# editor), with a stand-in for vim-plug and one for all the plugins. That every
+# plugin is pinned is read from the file, so no editor is needed for it.
 
 setup() {
   load helpers
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   TEST_HOME="$BATS_TEST_TMPDIR/home"
   STUBS="$BATS_TEST_TMPDIR/stubs"
-  mkdir -p "$TEST_HOME" "$STUBS/autoload" "$STUBS/colors" "$STUBS/lua/nvim-tree"
+  mkdir -p "$TEST_HOME"
   # Vim's ~ has no symlinks, and macOS's temporary directory is behind one.
   TEST_HOME="$(cd "$TEST_HOME" && pwd -P)"
   echo local > "$TEST_HOME/.dotfiles-profile"
 
-  # Stands in for vim-plug: every plugin is on disk, in the same directory.
-  cat > "$STUBS/autoload/plug.vim" <<STUB
-function! plug#begin() abort
-  let g:plugs = {}
-  command! -nargs=+ Plug call s:add(<args>)
-endfunction
-function! s:add(repo, ...) abort
-  let name = get(get(a:000, 0, {}), 'as', fnamemodify(a:repo, ':t'))
-  let g:plugs[name] = {'dir': '$STUBS/'}
-endfunction
-function! plug#end() abort
-endfunction
-STUB
-  # The parts of the plugins that run while the config loads and at :quit.
-  echo "let g:colors_name = 'nord'" > "$STUBS/colors/nord.vim"
-  echo 'return { tree = { is_visible = function() return false end } }' > "$STUBS/lua/nvim-tree/api.lua"
-  local module
-  for module in nvim-tree/init mini.diff neogit; do
-    module="$STUBS/lua/${module//.//}.lua"
-    mkdir -p "${module%/*}"
-    echo 'return { setup = function() end }' > "$module"
-  done
+  stub_plugins "$STUBS"
 }
 
 # load_config <editor> [<option>...] — loads the config without a terminal and
@@ -77,4 +57,16 @@ VIM
 
   [ "$output" = "$TEST_HOME/.config/nvim/snippets" ]
   [ ! -e "$TEST_HOME/.config/nvim/snippets" ]
+}
+
+@test "every plugin is pinned to a full commit hash" {
+  local plugs unpinned
+  plugs="$(grep -E '^[^"]*\<Plug[[:space:]]' "$REPO/nvim/init.vim")"
+
+  unpinned="$(grep -vE "'commit': '[0-9a-f]{40}'" <<<"$plugs")" || true
+
+  [ -z "$unpinned" ] || {
+    printf 'Plug lines without a 40-digit commit:\n%s\n' "$unpinned" >&2
+    return 1
+  }
 }

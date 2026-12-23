@@ -25,20 +25,27 @@ if g:dotfiles_profile !=# 'portable'
     echomsg 'dotfiles: vim-plug not found (autoload/plug.vim); plugins disabled. Re-run install.sh (local/server), or install vim-plug and :PlugInstall.'
   else
     call plug#begin()
+    " Every plugin is pinned by commit; the comment names the release, or says
+    " why the commit has none. The installers apply a changed pin with
+    " PlugInstall!.
+
     " nord in 256 colours, Vim included. colors.vim sources it by path: it has
     " the same scheme name as nord.nvim, so it stays off 'runtimepath'. A main
     " commit: the latest release, v0.19.0, is older.
     Plug 'nordtheme/vim', { 'as': 'nord-vim', 'commit': 'f13f5dfbb784deddbc1d8195f34dfd9ec73e2295', 'on': [] }
-    Plug 'Shougo/neosnippet.vim'
-    Plug 'Shougo/neosnippet-snippets'
-    Plug 'hotchpotch/perldoc-vim'
-    Plug 'motemen/xslate-vim'
-    Plug 'dense-analysis/ale'
+    " A master commit: the newest tag, ver.4.2, is from 2015.
+    Plug 'Shougo/neosnippet.vim', { 'commit': 'efb2a615df2e6df9364087686dacca223fcfa16a' }
+    " These three have no tags.
+    Plug 'Shougo/neosnippet-snippets', { 'commit': '725c989f18e9c134cddd63a7c6b15bed5c244657' }
+    Plug 'hotchpotch/perldoc-vim', { 'commit': 'ef095a51f886f6fef50005c999c12f8de9bc4061' }
+    Plug 'motemen/xslate-vim', { 'commit': 'e6eff89c4f41c61171e7debacad69e13ebb95b4c' }
+    " A master commit of 2026-12-14: the latest release, v4.0.0, is from 2025-03.
+    Plug 'dense-analysis/ale', { 'commit': 'c24fae30534c18d5e062a2ab56306c633cba09d2' }
     " Shows IME composing text in Neovide. Keep it outside exists('g:neovide'):
     " the installer's headless PlugInstall must see it. Inert elsewhere.
-    Plug 'sevenc-nanashi/neov-ime.nvim'
-    " Lua plugins: Vim must not load them. Pinned by commit; the comment names
-    " the release. The installers apply a changed pin with PlugInstall!.
+    " It has no tags.
+    Plug 'sevenc-nanashi/neov-ime.nvim', { 'commit': 'd4e030486d446419d836b1daa954cd1fbcb6a75e' }
+    " Lua plugins: Vim must not load them.
     if has('nvim')
       " nord in 24-bit colour. A main commit: v1.1.0, the latest release, lacks
       " later Neogit, diff and treesitter fixes.
