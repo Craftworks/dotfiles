@@ -52,6 +52,37 @@ time_limited() {
   ' -- "$@"
 }
 
+# stub_plugins <directory> — makes the directory, with stand-ins for vim-plug and
+# the plugins. With it first on 'runtimepath', nvim/init.vim loads in full and
+# shows no message with a profile other than portable. The path must have no
+# single quote.
+stub_plugins() {
+  mkdir -p "$1/autoload" "$1/colors" "$1/lua/nvim-tree"
+  # Every plugin is on disk, in the same directory.
+  cat >"$1/autoload/plug.vim" <<STUB
+function! plug#begin() abort
+  let g:plugs = {}
+  command! -nargs=+ Plug call s:add(<args>)
+endfunction
+function! s:add(repo, ...) abort
+  let name = get(get(a:000, 0, {}), 'as', fnamemodify(a:repo, ':t'))
+  let g:plugs[name] = {'dir': '$1/'}
+endfunction
+function! plug#end() abort
+endfunction
+STUB
+  # The parts of the plugins that run while the config loads and at :quit. nord
+  # is for a Neovim that finds 24-bit colour in its terminal.
+  echo "let g:colors_name = 'nord'" >"$1/colors/nord.vim"
+  echo 'return { tree = { is_visible = function() return false end } }' >"$1/lua/nvim-tree/api.lua"
+  local module
+  for module in nord nvim-tree/init mini.diff neogit; do
+    module="$1/lua/${module//.//}.lua"
+    mkdir -p "${module%/*}"
+    echo 'return { setup = function() end }' >"$module"
+  done
+}
+
 # The assertions look for fixed text in output, which bats' run sets, and print
 # all of it when they fail. Plain [ ] and grep, here and in the tests: on bash
 # 3.2 a failing [[ ]] in the middle of a test does not fail it.
