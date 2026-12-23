@@ -31,6 +31,18 @@ macOS / Linux では、一部だけを入れられます（例: `./install.sh nv
 
 macOS / Linux で入れたものを消すには、`./uninstall.sh` を実行します。一覧を見て確認してから消えます。
 
+## git の名前とメールアドレス（macOS / Linux の `local`）
+
+`.gitconfig` には、コミットに使う名前とメールアドレスが入っていません。アカウントごとに 1 回、git のユーザー別ファイル `~/.config/git/config` に設定します。値は自分のものに書き換えてください。
+
+```sh
+mkdir -p ~/.config/git
+git config --file ~/.config/git/config user.name 'Your Name'
+git config --file ~/.config/git/config user.email 'you@example.com'
+```
+
+`git config --global` は使いません。`~/.gitconfig` がこのリポジトリへのリンクなので、リポジトリのファイルが書き換わります。
+
 ## tmux のワークフローの準備（macOS の `local`）
 
 iTerm2 が `tmux -CC` で 1 つのアカウントの tmux に接続し、各タブから ssh でほかのアカウントの tmux に入る使い方の準備です。`<account>` は `tmux-project` を実行するアカウント、`<repos>` と `<projects>` は `~/.tmux-project-local` に書くディレクトリです。インストーラはここに書いたことを何もしません。
