@@ -19,7 +19,7 @@
 - mini.diff と Neogit のキー（`nvim/git.lua`。`<Space>d`、`<Space>g`、mini.diff の既定のキー）も同じ理由で、ピンを変えるたびに手で確かめる。
 - シェルの起動ファイルが決める環境変数と bash のプロンプトは、一時の `HOME` を相手に読み込ませて確かめる（`tests/shell.bats`）。
 - `.gitconfig` に名前とメールアドレスが無いことは、本物の `git config` で読んで確かめる（`tests/gitconfig.bats`）。README の設定コマンドは、変えるたびに、`.gitconfig` をリンクした一時の `HOME` で手で確かめる。
-- `download-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
+- `install-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
 - Linux の tmux の取得は、フォントと同じく、偽の `curl`（テストが作る、`tmux` 1 ファイルだけのアーカイブを返す）、偽の `sha256sum`、本物の `tar`、OS とアーキテクチャを返す偽の `uname` で確かめる。macOS の確認は偽の `tmux -V` で確かめる。
 - 実物の tmux-builds のダウンロードは、ピンを変えるたびに手で確かめる: すべてのアーキテクチャで、アーカイブの sha256 がピンと一致し、中身が `tmux` 1 ファイルであること。
 - lazygit の取得も同じく、偽の `curl`（テストが作る、`LICENSE`、`README.md`、`lazygit` のアーカイブを返す）、偽の `sha256sum`、本物の `tar`、偽の `uname` で確かめる。git の版の警告は偽の `git --version` で確かめる。
