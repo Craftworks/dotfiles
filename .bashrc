@@ -50,3 +50,8 @@ fi
 if [ "$TERM" = "xterm-256color" ] && [[ $- == *i* ]]; then
     echo -ne "\033]0;$(whoami)@$(hostname)\007"
 fi
+
+# Machine-specific overrides (not in the repo). Last, so that they win.
+if [ -r ~/.bashrc-local ]; then
+    . ~/.bashrc-local
+fi

@@ -87,6 +87,7 @@ iTerm2 の `tmux-project` プロファイル:
 
 ## マシン固有の上書き
 
+- bash: `~/.bashrc-local` を作ると、`.bashrc` の最後に読み込まれます。
 - zsh: `~/.zshrc-local` を作ると、`.zshrc` の最後に読み込まれます。`~/.zshenv-local` は `.zshenv` の最後に読み込まれます（非対話シェルでも読まれるので、PATH の設定だけを書きます）。
 - Windows: `powershell/profile.local.ps1` を作ると、共通の `powershell/profile.ps1` から読み込まれます（git では追跡しません）。
 
