@@ -13,7 +13,7 @@
 - `nvim/init.vim` の全体は、`local` のプロファイルを置いた一時の `HOME` で、開発者の `PATH` の本物の Vim と Neovim（無いほうのテストは skip）に、vim-plug とプラグインの代わりのスタブと一緒に読み込ませ、エラーもメッセージも出ないことと、個人のスニペットの置き場で確かめる（`tests/nvim-init.bats`）。
 - 配色（`nvim/colors.vim`）は、開発者の `PATH` の本物の Neovim（無ければ skip）で、2 つのスキームの代わりの小さなスタブを読み込ませ、できたハイライトで確かめる（`tests/nvim-colors.bats`）。
 - 本物のスキームと端末が要るものは、配色かピンを変えるたびに手で確かめる: 24 ビット色と 256 色でのタブ行、diff、`<Space>d`、ファイルツリー、Neogit。Neovide と素の Vim。SSH 先の tmux でどちらのスキームになるか。
-- タブ行（`nvim/tabline.lua`）は、本物の Neovim（無ければ skip）でプラグインなしに読み込み、ツリーの代わりのウィンドウを開いて、画面に描かれた行で確かめる（`tests/nvim-tabline.bats`）。ツリーが無いときは既定のタブ行と 1 マスずつ比べる。本物のツリー、Neogit、配色、Neovide でのタブ行は、`tabline.lua` かピンを変えるたびに目で確かめる。
+- タブ行（`nvim/tabline.lua`）は、本物の Neovim（無ければ skip）でプラグインなしに読み込み、ツリーの代わりのウィンドウを開いて、画面に描かれた行で確かめる（`tests/nvim-tabline.bats`）。ツリーが無いときはタブの数と画面の幅を変えながら、既定のタブ行と 1 マスずつ比べる。本物のツリー、Neogit、配色、Neovide でのタブ行は、`tabline.lua` かピンを変えるたびに目で確かめる。
 - ファイルツリーの挙動（`nvim/tree.lua`）も、ピンした Neovim とプラグインが要るので手で確かめる。
 - mini.diff と Neogit のキー（`nvim/git.lua`。`<Space>d`、`<Space>g`、mini.diff の既定のキー）も同じ理由で、ピンを変えるたびに手で確かめる。
 - シェルの起動ファイルが決める環境変数と bash のプロンプトは、一時の `HOME` を相手に読み込ませて確かめる（`tests/shell.bats`）。

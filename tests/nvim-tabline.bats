@@ -32,6 +32,37 @@ function! TabLine() abort
   redraw!
   return substitute(join(map(range(1, &columns), 'screenstring(1, v:val)'), ''), ' \+X\?$', '', '')
 endfunction
+" Draws the line with each of the tabs selected in turn, then does the same with
+" the default one. Returns the first cell that differs, in text or colour, for
+" each tab where there is one. Leaves the default line on. Not counted: where the
+" default one draws the X over the right half of a character, ours has a blank
+" instead of the left half.
+function! DifferencesFromDefault(tabs) abort
+  let our_line = &tabline
+  let drawn = {}
+  " The first call of this function resets the highlights on the screen.
+  call nvim__inspect_cell(1, 0, 0)
+  for line in [our_line, '']
+    let &tabline = line
+    for tab in a:tabs
+      execute 'tabnext' tab
+      redraw!
+      let drawn[line . tab] = map(range(&columns), 'string(nvim__inspect_cell(1, 0, v:val)[:1])')
+    endfor
+  endfor
+  let differences = []
+  for tab in a:tabs
+    for column in range(&columns)
+      let [ours, default] = [drawn[our_line . tab][column], drawn[tab][column]]
+      let halved = column == &columns - 2 && strdisplaywidth(eval(default)[0]) == 2
+      if ours !=# default && !halved
+        call add(differences, printf('tab %d cell %d: %s, default %s', tab, column, ours, default))
+        break
+      endif
+    endfor
+  endfor
+  return differences
+endfunction
 VIM
     cat
     echo "call writefile(out, '$BATS_TEST_TMPDIR/out')"
@@ -151,41 +182,52 @@ tabnew
 let popup = {'relative': 'editor', 'row': 3, 'col': 3, 'width': 9, 'height': 2}
 call nvim_open_win(nvim_create_buf(v:false, v:true), v:false, popup)
 call nvim_open_win(nvim_create_buf(v:false, v:true), v:false, extend({'focusable': v:false}, popup))
+call nvim_open_win(nvim_create_buf(v:false, v:true), v:false, extend({'hide': v:true}, popup))
 tabnew
 copen
 tabnew a_long_directory_name/a_file_with_a_name_that_is_too_long.txt
 tabnew 日本語の長い名前のファイル.txt
 tabnew
 setlocal buftype=nofile
-" Every cell with its colours, with each tab but the popups' selected in turn.
-function! Drawn() abort
-  let cells = []
-  for tab in [1, 3, 4, 5, 6]
-    execute 'tabnext' tab
-    redraw!
-    call add(cells, map(range(&columns), 'string(nvim__inspect_cell(1, 0, v:val)[:1])'))
-  endfor
-  return cells
-endfunction
-" The first call of this function resets the highlights on the screen.
-call nvim__inspect_cell(1, 0, 0)
-let ours = Drawn()
 call add(out, TabLine())
-set tabline=
-let default = Drawn()
-call add(out, TabLine())
-for i in range(len(ours))
-  for column in range(&columns)
-    if ours[i][column] !=# default[i][column]
-      call add(out, i . ':' . column . ' ' . ours[i][column] . ' default ' . default[i][column])
-      break
-    endif
-  endfor
-endfor
+" Without the popups' tab, where the screen has more than the tab line.
+call extend(out, DifferencesFromDefault([1, 3, 4, 5, 6]))
 VIM
   local line=' 2+ /one.txt  2 [No Name]  2 fix List]  oo_long.txt  ァイル.txt  [Scratch]'
-  assert_lines "$line
-$line"
+  assert_lines "$line"
+}
+
+@test "with any number of tabs, fitting or not, the line is drawn as the default one" {
+  run_nvim <<'VIM'
+highlight TabLine gui=NONE guifg=#000001 guibg=#000002
+highlight TabLineSel gui=NONE guifg=#000003 guibg=#000004
+highlight TabLineFill gui=NONE guifg=#000005 guibg=#000006
+highlight Title gui=bold guifg=#000007
+let our_line = &tabline
+function! Compare(tabs) abort
+  for width in range(80, 95)
+    let &columns = width
+    let &tabline = g:our_line
+    for difference in DifferencesFromDefault(a:tabs)
+      call add(g:out, printf('%d tabs, %d columns, %s', tabpagenr('$'), width, difference))
+    endfor
+  endfor
+endfunction
+let names = ['b', 'a_file_with_a_name_that_is_too_long', "日本語の長い名前カ\u3099キ\u3099ク\u3099"]
+" Among the widths are some that cut the last tab in its window count, in its
+" name and inside a character.
+for tabs in range(1, 20)
+  if tabs > 1
+    execute '$tabnew' tabs . names[tabs % 3]
+  endif
+  if tabs % 2 == 0
+    vsplit
+    call setline(1, 'changed')
+  endif
+  call Compare([1, tabs])
+endfor
+VIM
+  assert_lines ''
 }
 
 @test "with the mouse on, a click selects a tab and the X closes the current one" {
@@ -203,10 +245,17 @@ endfunction
 call Click(3)
 call Click(12)
 call Click(&columns - 1)
+for i in range(3, 16)
+  execute '$tabnew a_file_with_a_long_name' . i
+endfor
+call Click(75)
+call Click(&columns - 1)
 VIM
   assert_lines '1 of 3
 2 of 3
-2 of 2'
+2 of 2
+13 of 16
+13 of 15'
 }
 
 @test "tree.lua turns the tab line on, from its own directory" {
