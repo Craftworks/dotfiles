@@ -1,8 +1,9 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # bats sets output
-# Shared by install.bats and uninstall.bats: the throwaway HOME, the fake
-# commands on PATH and the assertions both use. Load it, and call
-# setup_throwaway_home from setup.
+# Shared by install.bats and uninstall.bats: the throwaway HOME, what the
+# installer finds in it and on PATH, and the assertions on its links. Load it,
+# and call setup_throwaway_home from setup. It brings helpers.bash with it.
+
+load helpers
 
 setup_throwaway_home() {
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
@@ -19,24 +20,10 @@ setup_throwaway_home() {
   fake_os Darwin
 }
 
-fake_command() {
-  printf '#!/bin/sh\n%s\n' "$2" >"$FAKE_BIN/$1"
-  chmod +x "$FAKE_BIN/$1"
-}
-
-# fake_os Darwin|Linux [machine] — what uname reports to the installer; the
-# machine is arm64 on Darwin and x86_64 on Linux unless given.
-fake_os() {
-  local machine=x86_64
-  [ "$1" = Darwin ] && machine=arm64
-  [ -z "${2:-}" ] || machine="$2"
-  fake_command uname "case \"\$1\" in -m) echo $machine ;; *) echo $1 ;; esac"
-}
-
 # An nvim already unpacked at the pinned version, which the installer reuses.
 fake_pinned_nvim() {
   local version
-  version="$(sed -n "s/^NVIM_VERSION='\(.*\)'$/\1/p" "$REPO/install-pins.env")"
+  version="$(pin NVIM_VERSION)"
   NVIM_BIN="$TEST_HOME/.local/nvim/$version/bin/nvim"
   mkdir -p "$(dirname "$NVIM_BIN")"
   printf '#!/bin/sh\nexit 0\n' >"$NVIM_BIN"
@@ -45,11 +32,9 @@ fake_pinned_nvim() {
 
 # A plug.vim that "matches" the pin, so the vim-plug step downloads nothing.
 fake_plug_vim() {
-  local sha
-  sha="$(sed -n "s/^VIM_PLUG_SHA256='\(.*\)'$/\1/p" "$REPO/install-pins.env")"
   mkdir -p "$TEST_HOME/.local/share/nvim/site/autoload"
   touch "$TEST_HOME/.local/share/nvim/site/autoload/plug.vim"
-  fake_command sha256sum "echo '$sha  -'"
+  fake_command sha256sum "echo '$(pin VIM_PLUG_SHA256)  -'"
 }
 
 # install_answering <profile> — env -i keeps the developer's HOME, XDG
@@ -57,22 +42,6 @@ fake_plug_vim() {
 install_answering() {
   env -i HOME="$TEST_HOME" TMPDIR="$BATS_TEST_TMPDIR/tmp" \
     PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/install.sh" <<<"$1"
-}
-
-# Plain [ ] and grep throughout: on bash 3.2 a failing [[ ]] in the middle of
-# a test does not fail it.
-assert_output_contains() {
-  grep -qF -- "$1" <<<"$output" || {
-    printf 'missing from output: %s\n--- output ---\n%s\n' "$1" "$output"
-    return 1
-  }
-}
-
-assert_output_lacks() {
-  if grep -qF -- "$1" <<<"$output"; then
-    printf 'unexpected in output: %s\n--- output ---\n%s\n' "$1" "$output"
-    return 1
-  fi
 }
 
 # Every symlink in HOME, relative to it.
@@ -84,10 +53,6 @@ FONT_STYLES='Regular Bold Italic BoldItalic'
 
 font_file() {
   printf 'MesloLGSNerdFontMono-%s.ttf' "$1"
-}
-
-pin() {
-  sed -n "s/^$1='\(.*\)'$/\1/p" "$REPO/install-pins.env"
 }
 
 # A local machine with Neovim and vim-plug in place, so the font is all there is
@@ -151,7 +116,8 @@ old_link() {
   ln -s "$TEST_HOME/$2" "$TEST_HOME/.local/bin/$1"
 }
 
-# assert_link <name> <target>
+# assert_link <name> <target> — ~/.local/bin/<name> in TEST_HOME is a symlink to
+# exactly that target.
 assert_link() {
   [ "$(readlink "$TEST_HOME/.local/bin/$1")" = "$2" ] || {
     printf '%s -> %s, expected %s\n' "$1" "$(readlink "$TEST_HOME/.local/bin/$1")" "$2"

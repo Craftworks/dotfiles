@@ -7,6 +7,7 @@
 # remove the real /Applications/Neovide.app. So every run here exits non-zero.
 
 setup() {
+  load helpers
   REPO="$(cd "$BATS_TEST_DIRNAME/.." && pwd)"
   TEST_HOME="$BATS_TEST_TMPDIR/home"
   TEST_XDG="$BATS_TEST_TMPDIR/xdg"
@@ -16,30 +17,16 @@ setup() {
   EXPECTED_LINE="neovim-bin = \"$TEST_HOME/.local/bin/nvim\""
 
   # An already downloaded DMG with the pinned checksum: no network.
-  local sha
-  sha="$(sed -n "s/^NEOVIDE_SHA256_macos_arm64='\(.*\)'$/\1/p" "$REPO/install-pins.env")"
   touch "$TEST_HOME/Downloads/Neovide-aarch64-apple-darwin.dmg"
-  fake_command sha256sum "echo '$sha  -'"
-  fake_command uname 'case "$1" in -m) echo arm64 ;; *) echo Darwin ;; esac'
+  fake_command sha256sum "echo '$(pin NEOVIDE_SHA256_macos_arm64)  -'"
+  fake_os Darwin
   fake_command pgrep 'exit 0'
   fake_command curl 'exit 7'
-}
-
-fake_command() {
-  printf '#!/bin/sh\n%s\n' "$2" >"$FAKE_BIN/$1"
-  chmod +x "$FAKE_BIN/$1"
 }
 
 download_neovide() {
   env -i HOME="$TEST_HOME" XDG_CONFIG_HOME="$TEST_XDG" TMPDIR="$BATS_TEST_TMPDIR/tmp" \
     PATH="$FAKE_BIN:/usr/bin:/bin" "$REPO/download-neovide.sh" "$@" </dev/null
-}
-
-assert_output_contains() {
-  grep -qF -- "$1" <<<"$output" || {
-    printf 'missing from output: %s\n--- output ---\n%s\n' "$1" "$output"
-    return 1
-  }
 }
 
 # The run reached the mount step and stopped there, i.e. the config step
@@ -153,7 +140,7 @@ assert_write_failure() {
   assert_output_contains "stopped — could not write $CONFIG"
   assert_output_contains "$1"
   assert_output_contains 're-run ./download-neovide.sh'
-  ! grep -qF 'Neovide is running' <<<"$output" || false
+  assert_output_lacks 'Neovide is running'
 }
 
 @test "an unwritable config directory stops the run and keeps the config" {

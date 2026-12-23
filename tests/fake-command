@@ -1,0 +1,6 @@
+#!/bin/sh
+# The one executable behind every fake that fake_command (helpers.bash) makes:
+# runs the body file next to the name it was started as, with its arguments.
+
+# shellcheck disable=SC1090 # each fake has its own body, written by a test
+. "$0.body"
