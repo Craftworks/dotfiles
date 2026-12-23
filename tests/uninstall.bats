@@ -80,21 +80,16 @@ snapshot() {
   done)
 }
 
-# assert_uninstalls_all — --force leaves no file at all, and a second run has
-# nothing to do.
+# assert_uninstalls_all — --force leaves no file at all.
 assert_uninstalls_all() {
   run uninstall --force
   [ "$status" -eq 0 ]
   diff /dev/null <(home_files)
   [ ! -e "$NVIM_BIN" ]
   assert_output_contains "the clone is still at $REPO"
-
-  run uninstall --force
-  [ "$status" -eq 0 ]
-  assert_output_contains 'nothing to remove'
 }
 
-@test "portable on macOS is removed completely, and a second run finds nothing" {
+@test "portable on macOS is removed completely" {
   install_all portable Darwin
   assert_uninstalls_all
 }
@@ -104,10 +99,14 @@ assert_uninstalls_all() {
   assert_uninstalls_all
 }
 
-@test "local on macOS is removed completely: fonts, plugins and lazygit included" {
+@test "local on macOS is removed completely, fonts, plugins and lazygit included, and a second run finds nothing" {
   install_all local Darwin
   assert_uninstalls_all
   [ ! -e "$TEST_HOME/.local/share/nvim/plugged" ]
+
+  run uninstall --force
+  [ "$status" -eq 0 ]
+  assert_output_contains 'nothing to remove'
 }
 
 @test "local on Linux is removed completely" {
