@@ -13,13 +13,13 @@
 
 ### テスト
 
-- 自動の確認は、すべて `scripts/check` で走る: ShellCheck と、`tests/` の全テスト（bats、CPU の数だけ並列）。どれかが失敗しても残りを走らせ、非ゼロで終了する。確認を足すときはここに足す。
+- 自動の確認は、すべて `scripts/check` で走る: ShellCheck と、`tests/` の全テスト（bats、CPU の数だけ並列）。どれかが失敗しても残りを走らせ、非ゼロで終了する。失敗したテストは、最後の `run` の出力も表示する。確認を足すときはここに足す。
 - ShellCheck、bats-core、GNU parallel は開発時だけの依存で、インストーラの実行には要らない。`scripts/check` は、無ければ何も確かめずに止まり、入れ方を表示する。
 - ShellCheck の対象は、1 行目が `sh` か `bash` の shebang、または `# shellcheck shell=` のファイル。読み込まれるだけのシェルのファイルを足すときは、1 行目にこれを書く。ホームにリンクする bash の設定と `.bats` は対象外。
 - `scripts/check` 自体は、一時の git リポジトリと偽の `shellcheck`、`bats`、`parallel` で確かめる（`tests/check.bats`）。
 - CI（`.github/workflows/check.yml`）は、push のたびに macOS と Linux で `scripts/check` だけを走らせる。確認の中身を workflow に書かない。本物が要るテストのために、Neovim（両 OS）と tmux（Linux）はピンの版を `install.sh` で一時の `HOME` に入れ、macOS の tmux は Homebrew で入れる。action は commit SHA で、ランナーは版で指定する。
 - `install.sh` と `uninstall.sh` は別プロセスで一時の `HOME` を相手に実行し、終了ステータス、メッセージ、できたリンクとプロファイルファイルで確かめる。内部の関数は呼ばない。
-- ネットワーク、開発者の `HOME`、XDG ディレクトリ、`PATH` を持ち込まない。
+- ネットワーク、開発者の `HOME`、XDG ディレクトリ、`PATH` を持ち込まない。システムに何が入っているか（`/usr/bin` の tmux、bash-completion など）とホスト名の長さも前提にしない。
 - vim-plug の取得、PlugInstall、`nvim/check-plugins.vim` はダウンロードと本物の Neovim が要るので手で確かめる。`bats` は偽の `plug.vim` と `nvim` で通す。
 - フォントの取得は、偽の `curl`（テストが作る小さな `Meslo.tar.xz` を返す）、偽の `sha256sum`、本物の `tar` で確かめる。実物のダウンロード（ピンとアーカイブ内のファイル名）は手で確かめる。Neovide の `guifont` は自動テストせず、目で確かめる。
 - `uninstall.sh` の確認への答えは、端末が要るので手で確かめる。

@@ -69,11 +69,11 @@ assert_output_contains() {
     tests/helpers.bash tracked.sh with-option) <(grep -v '^-' "$SHELLCHECK_LOG" | LC_ALL=C sort)
 }
 
-@test "the whole test directory runs, in parallel" {
+@test "the whole test directory runs in parallel, and failures show their output" {
   run check
 
   [ "$status" -eq 0 ]
-  grep -qE '^--jobs [1-9][0-9]* tests$' "$BATS_LOG"
+  grep -qE '^--jobs [1-9][0-9]* --print-output-on-failure tests$' "$BATS_LOG"
 }
 
 @test "a ShellCheck warning fails the run, and the tests still run" {
