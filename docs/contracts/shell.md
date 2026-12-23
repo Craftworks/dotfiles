@@ -12,6 +12,8 @@
 
 ## bash
 
+- **`~/.bash_aliases`**: 読むのは `.bashrc` だけで、どの OS でも 1 回。
+- **bash の上書き**: `.bashrc` が最後に `~/.bashrc-local` があれば読むので、それまでの変数、エイリアス、`PS1` をすべて上書きできる。無ければ何も出力せず、`.bashrc` の終了ステータスも 0 のまま。bash の上書きファイルはこれだけで、`~/.bash_aliases-local` は無い。
 - **`.bashrc` のプロンプト**: `__git_ps1` が定義されているときだけ、`PS1` にブランチの表示（`$(__git_ps1)`）を入れる。定義するのは `~/.git-prompt.sh` で、リンクするのは `local` だけ。`portable` / `server` では、システムの bash-completion が定義していない限りブランチ無しのプロンプトになり、エラーは出ない。
 - **`.bashrc-snowleopard`**: 自分の `PS1` に `$(__git_ps1)` を持つが、ガードしない。`.bashrc` が `.bashrc-darwin` 経由で読んだ後に `PS1` を代入し直すので、この `PS1` は使われない。
 

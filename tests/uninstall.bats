@@ -358,7 +358,8 @@ assert_unchanged() {
 @test "overrides, editor history, lazygit's state and Homebrew's tmux are kept" {
   local path
   install_all local Darwin
-  local kept='.config/lazygit/state.yml
+  local kept='.bashrc-local
+.config/lazygit/state.yml
 .local/bin/tmux
 .local/share/nvim/shada/main.shada
 .local/state/nvim/undo/file
