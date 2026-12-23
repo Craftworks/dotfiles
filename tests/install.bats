@@ -191,11 +191,11 @@ assert_portable_install() {
 
 @test "a file that appears during the Neovim step stops the run and is not replaced" {
   # The installer runs the downloaded nvim once, to check it, before linking.
-  RELEASE="$BATS_TEST_TMPDIR/release"
+  RELEASE="$BATS_TEST_TMPDIR/nvim-release"
   mkdir -p "$RELEASE/nvim-macos-arm64/bin"
   printf '#!/bin/sh\necho "my own zshrc" >"$HOME/.zshrc"\n' >"$RELEASE/nvim-macos-arm64/bin/nvim"
   chmod +x "$RELEASE/nvim-macos-arm64/bin/nvim"
-  fake_release NVIM_SHA256_macos_arm64
+  fake_release /neovim/ NVIM_SHA256_macos_arm64
 
   run install_answering portable
 
@@ -751,7 +751,7 @@ assert_terminal_command() {
 }
 
 @test "fonts that already match the pins are not downloaded again, and the command is still printed" {
-  fake_font_release
+  fake_pinned_fonts
   local style
   for style in $FONT_STYLES; do
     place_font "$style" "pinned $style"
@@ -782,9 +782,9 @@ assert_terminal_command() {
 }
 
 @test "a failed font download stops the run, leaving a differing file and the links" {
-  fake_font_release
+  # Nothing is served, so the download fails.
+  fake_pinned_fonts
   place_font Regular 'a newer copy'
-  fake_command curl 'exit 7'
 
   run install_named nvim
 
@@ -813,7 +813,7 @@ assert_terminal_command() {
   fake_font_release
   echo 'tampered' >"$RELEASE/$(font_file BoldItalic)"
   build_font_archive
-  cp "$ARCHIVE" "$BATS_TEST_TMPDIR/pinned.tar.xz"
+  match_pin "$ARCHIVE" NERD_FONTS_MESLO_SHA256
 
   run install_named nvim
 
@@ -832,7 +832,7 @@ assert_no_font_step() {
 }
 
 @test "no font outside macOS local with nvim" {
-  fake_font_release
+  fake_pinned_fonts
 
   run install_named bash zsh git
   assert_no_font_step
@@ -911,21 +911,13 @@ assert_local_links_without_tmux_binary() {
   assert_output_lacks 'complete — profile='
 }
 
-# fake_release <pin key> — curl serves an archive built here from the files in
-# RELEASE and logs each call; sha256sum answers with the pin <pin key> for
-# exactly that archive.
+# fake_release <part of URL> <pin key> — a download whose URL contains that part
+# gets ARCHIVE, built here from the files in RELEASE, and it matches the pin.
 fake_release() {
-  CURL_LOG="$BATS_TEST_TMPDIR/curl-calls"
-  ARCHIVE="$BATS_TEST_TMPDIR/release.tar.gz"
+  ARCHIVE="$RELEASE.tar.gz"
   (cd "$RELEASE" && tar -czf "$ARCHIVE" *)
-  cp "$ARCHIVE" "$BATS_TEST_TMPDIR/pinned.tar.gz"
-
-  fake_command sha256sum "sha=0000
-cmp -s \"\$1\" '$BATS_TEST_TMPDIR/pinned.tar.gz' && sha='$(pin "$1")'
-echo \"\$sha  -\""
-  fake_command curl "echo \"\$*\" >>'$CURL_LOG'
-while [ \$# -gt 1 ]; do [ \"\$1\" != -o ] || cp '$ARCHIVE' \"\$2\"; shift; done
-printf 200"
+  serve "$1" "$ARCHIVE"
+  match_pin "$ARCHIVE" "$2"
 }
 
 # fake_tmux_release <pin suffix> — a Linux server where tmux is all there is to
@@ -933,13 +925,13 @@ printf 200"
 fake_tmux_release() {
   TMUX_VERSION="$(pin TMUX_VERSION)"
   TMUX_DIR="$TEST_HOME/.local/tmux/$TMUX_VERSION"
-  RELEASE="$BATS_TEST_TMPDIR/release"
+  RELEASE="$BATS_TEST_TMPDIR/tmux-release"
   echo server >"$PROFILE"
 
   mkdir "$RELEASE"
   printf '#!/bin/sh\necho "tmux %s"\n' "$TMUX_VERSION" >"$RELEASE/tmux"
   chmod +x "$RELEASE/tmux"
-  fake_release "TMUX_SHA256_$1"
+  fake_release /tmux-builds/ "TMUX_SHA256_$1"
 }
 
 # assert_pinned_tmux <asset arch> — downloaded for that architecture, unpacked
@@ -1010,7 +1002,7 @@ assert_pinned_tmux() {
 fake_lazygit_release() {
   LAZYGIT_VERSION="$(pin LAZYGIT_VERSION)"
   LAZYGIT_DIR="$TEST_HOME/.local/lazygit/$LAZYGIT_VERSION"
-  RELEASE="$BATS_TEST_TMPDIR/release"
+  RELEASE="$BATS_TEST_TMPDIR/lazygit-release"
   echo "${2:-local}" >"$PROFILE"
   fake_command git "echo 'git version 2.32.0'"
 
@@ -1019,7 +1011,7 @@ fake_lazygit_release() {
   chmod +x "$RELEASE/lazygit"
   echo 'license' >"$RELEASE/LICENSE"
   echo 'readme' >"$RELEASE/README.md"
-  fake_release "LAZYGIT_SHA256_$1"
+  fake_release /lazygit/ "LAZYGIT_SHA256_$1"
 }
 
 # assert_pinned_lazygit <asset os_arch> <config path under HOME> — downloaded
@@ -1098,20 +1090,18 @@ assert_pinned_lazygit() {
 }
 
 # fake_server_releases — a Linux x86_64 server with Neovim and plug.vim in
-# place, where tmux and lazygit are the downloads: curl serves the archive the
-# URL names and logs each call, and sha256sum answers each archive's pin and
-# plug.vim's.
+# place, where tmux and lazygit are the downloads: the URL of each gives an
+# archive that matches its pin.
 fake_server_releases() {
   local dir="$BATS_TEST_TMPDIR/releases"
-  CURL_LOG="$BATS_TEST_TMPDIR/curl-calls"
   TMUX_DIR="$TEST_HOME/.local/tmux/$(pin TMUX_VERSION)"
   LAZYGIT_DIR="$TEST_HOME/.local/lazygit/$(pin LAZYGIT_VERSION)"
   fake_os Linux x86_64
   fake_pinned_nvim
-  mkdir -p "$TEST_HOME/.local/share/nvim/site/autoload" "$dir/tmux" "$dir/lazygit"
-  touch "$TEST_HOME/.local/share/nvim/site/autoload/plug.vim"
+  fake_plug_vim
   fake_command git "echo 'git version 2.39.5'"
 
+  mkdir -p "$dir/tmux" "$dir/lazygit"
   printf '#!/bin/sh\necho "tmux %s"\n' "$(pin TMUX_VERSION)" >"$dir/tmux/tmux"
   printf '#!/bin/sh\necho "version=%s"\n' "$(pin LAZYGIT_VERSION)" >"$dir/lazygit/lazygit"
   chmod +x "$dir/tmux/tmux" "$dir/lazygit/lazygit"
@@ -1120,19 +1110,10 @@ fake_server_releases() {
   (cd "$dir/tmux" && tar -czf "$dir/tmux.tar.gz" tmux)
   (cd "$dir/lazygit" && tar -czf "$dir/lazygit.tar.gz" LICENSE README.md lazygit)
 
-  fake_command sha256sum "sha=0000
-case \"\$1\" in */plug.vim) sha='$(pin VIM_PLUG_SHA256)' ;; esac
-cmp -s \"\$1\" '$dir/tmux.tar.gz' && sha='$(pin TMUX_SHA256_linux_x86_64)'
-cmp -s \"\$1\" '$dir/lazygit.tar.gz' && sha='$(pin LAZYGIT_SHA256_linux_x86_64)'
-echo \"\$sha  -\""
-  fake_command curl "echo \"\$*\" >>'$CURL_LOG'
-case \"\$*\" in
-  */tmux-builds/*) src='$dir/tmux.tar.gz' ;;
-  */lazygit/*) src='$dir/lazygit.tar.gz' ;;
-  *) exit 22 ;;
-esac
-while [ \$# -gt 1 ]; do [ \"\$1\" != -o ] || cp \"\$src\" \"\$2\"; shift; done
-printf 200"
+  serve /tmux-builds/ "$dir/tmux.tar.gz"
+  match_pin "$dir/tmux.tar.gz" TMUX_SHA256_linux_x86_64
+  serve /lazygit/ "$dir/lazygit.tar.gz"
+  match_pin "$dir/lazygit.tar.gz" LAZYGIT_SHA256_linux_x86_64
 }
 
 # Exactly the links of a server run on Linux: bash, tmux (no tmux-project),

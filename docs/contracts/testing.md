@@ -8,7 +8,8 @@
 - `install.sh` と `uninstall.sh` は別プロセスで一時の `HOME` を相手に実行し、終了ステータス、メッセージ、できたリンクとプロファイルファイルで確かめる。内部の関数は呼ばない。
 - ネットワーク、開発者の `HOME`、XDG ディレクトリ、`PATH` を持ち込まない。システムに何が入っているか（`/usr/bin` の tmux、bash-completion など）とホスト名の長さも前提にしない。
 - vim-plug の取得、PlugInstall、`nvim/check-plugins.vim` はダウンロードと本物の Neovim が要るので手で確かめる。`bats` は偽の `plug.vim` と `nvim` で通す。
-- フォントの取得は、偽の `curl`（テストが作る小さな `Meslo.tar.xz` を返す）、偽の `sha256sum`、本物の `tar` で確かめる。実物のダウンロード（ピンとアーカイブ内のファイル名）は手で確かめる。Neovide の `guifont` は自動テストせず、目で確かめる。
+- `install.sh` と `uninstall.sh` のテストのダウンロードは、`tests/installer-helpers.bash` の 1 つの偽のダウンロード（`curl` と `sha256sum`）が答える。一時の `HOME` の準備が、何も登録せずに置く。テストは `serve <URL の一部> <ファイル>` で返すファイルを、`match_pin <ファイル> <ピンのキー>` でピンと一致する内容を登録する。登録の順は結果を変えない。登録していない URL は `curl exit=7` で失敗し、登録していない内容はどのピンとも一致しない。呼び出しはすべて `$CURL_LOG` に残り、1 度も呼ばれなければこのファイルは無い。ほかの場所に偽の `sha256sum` や、ファイルを返す偽の `curl` を書かない。失敗するだけの `curl` に替えるのはよい。
+- フォントの取得は、テストが作る小さな `Meslo.tar.xz` を返す偽のダウンロードと、本物の `tar` で確かめる。実物のダウンロード（ピンとアーカイブ内のファイル名）は手で確かめる。Neovide の `guifont` は自動テストせず、目で確かめる。
 - `uninstall.sh` の確認への答えは、端末が要るので手で確かめる。
 - `nvim/init.vim` の全体は、`local` のプロファイルを置いた一時の `HOME` で、開発者の `PATH` の本物の Vim と Neovim（無いほうのテストは skip）に、vim-plug とプラグインの代わりのスタブと一緒に読み込ませ、エラーもメッセージも出ないことと、個人のスニペットの置き場で確かめる（`tests/nvim-init.bats`）。
 - エディタを起動するテストは、`tests/helpers.bash` の `time_limited` を通す。終わらないエディタは止められ、テストは失敗する。
@@ -19,9 +20,9 @@
 - mini.diff と Neogit のキー（`nvim/git.lua`。`<Space>d`、`<Space>g`、mini.diff の既定のキー）も同じ理由で、ピンを変えるたびに手で確かめる。
 - シェルの起動ファイルが決める環境変数と bash のプロンプトは、一時の `HOME` を相手に読み込ませて確かめる（`tests/shell.bats`）。
 - `download-neovide.sh` のテストは、DMG のマウント以降に到達させない（実機の `/Applications/Neovide.app` を削除するため）。
-- Linux の tmux の取得は、フォントと同じく、偽の `curl`（テストが作る、`tmux` 1 ファイルだけのアーカイブを返す）、偽の `sha256sum`、本物の `tar`、OS とアーキテクチャを返す偽の `uname` で確かめる。macOS の確認は偽の `tmux -V` で確かめる。
+- Linux の tmux の取得は、フォントと同じく、テストが作る、`tmux` 1 ファイルだけのアーカイブを返す偽のダウンロード、本物の `tar`、OS とアーキテクチャを返す偽の `uname` で確かめる。macOS の確認は偽の `tmux -V` で確かめる。
 - 実物の tmux-builds のダウンロードは、ピンを変えるたびに手で確かめる: すべてのアーキテクチャで、アーカイブの sha256 がピンと一致し、中身が `tmux` 1 ファイルであること。
-- lazygit の取得も同じく、偽の `curl`（テストが作る、`LICENSE`、`README.md`、`lazygit` のアーカイブを返す）、偽の `sha256sum`、本物の `tar`、偽の `uname` で確かめる。git の版の警告は偽の `git --version` で確かめる。
+- lazygit の取得も同じく、テストが作る、`LICENSE`、`README.md`、`lazygit` のアーカイブを返す偽のダウンロード、本物の `tar`、偽の `uname` で確かめる。git の版の警告は偽の `git --version` で確かめる。
 - 実物の lazygit のダウンロードは、ピンを変えるたびに手で確かめる: すべての OS とアーキテクチャで、アーカイブの sha256 がピンと一致し、`lazygit` がアーカイブの最上位にあること。
 - `~/.tmux.conf` は本物の tmux で読み込めることを確かめる（`tests/tmux.bats`）。この tmux だけは開発者の `PATH` から探し、無いか、`install.sh` から読んだ最低版より古ければ skip する。`-S` で一時ディレクトリの下のソケットを使い、一時の `HOME` と `TMUX_TMPDIR` で動かし、動いている tmux サーバーには触れない。オプションの値は確かめない。
 - iTerm2 と `tmux -CC` での `~/.tmux.conf` の見た目と動き（配色、ステータス行と枠、マウス、コピー、ベルの通知）は、変えるたびに手で確かめる。
