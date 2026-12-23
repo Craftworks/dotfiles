@@ -26,3 +26,6 @@
 - `tmux-project` が作るセッション（iTerm2 のタブ、各ウィンドウの ssh と入る先のディレクトリ、Mission Control の Space の名前）は、変えるたびに手で確かめる。
 - このテストは開発者の新しい tmux で通るので、最低版より新しい構文は見逃す。`~/.tmux.conf` に新しい構文を使うときは、同じコミットで `install.sh` の macOS の最低版の確認を上げる。
 - 本物の ssh で入る Linux が要る確認は、`tests/e2e/server.sh` が起こす Debian 12 のコンテナで手で行う。受け口は `127.0.0.1` だけで、鍵だけで入れる。鍵はテスト専用で、実行するユーザーのホームに作り、リポには置かない（共有の作業ツリーでは、秘密鍵がほかのアカウントから読めることがある）。ホストのディレクトリはマウントしない。`scripts/check` からは使わない。
+- Linux での確認は、ssh も端末も要らなければ `tests/e2e/linux.sh`、要れば `tests/e2e/server.sh` を使う。`linux.sh` は、CI のランナーと同じ版の Ubuntu の使い捨てコンテナで、コミット済みのツリーに `scripts/check` と、実物をダウンロードするインストールとアンインストール（`server`）を通す。push は要らない。Linux での挙動を変えたときと、Linux で使うピンを変えたときに走らせる。確かめるのはホストのアーキテクチャだけ（Apple Silicon では arm64）。`scripts/check` と CI からは使わない。
+- `linux.sh` は、自分専用の colima の VM だけを使い、現在の Docker context とほかの colima プロファイルを変えない。VM は最後の実行から 2 時間後に自分で止まる。そのタイマーは、途中で止めた実行にも効くように、コンテナを動かす前にも掛ける。
+- `linux.sh` 自体は、偽の `colima` と `docker` で確かめる（`tests/e2e-linux.bats`）。
