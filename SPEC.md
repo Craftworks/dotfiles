@@ -50,7 +50,7 @@ Windows は未実装です。
 - **macOS / Linux の zsh**（`portable` / `local`）: `.zshenv`、`.zprofile`、`.zshrc`、`.lscolors` と、bash と共用の `.git-files.sh` が入ります。`ll` / `la` / `lh` などのエイリアス、ディレクトリ名と git のブランチを色分けしたプロンプト（ブランチの横に bash と同じ印。インストール済みの git に付属のファイルが無ければブランチだけ）、nord 配色の ls の色（macOS では `gls` があるときだけ。リンク切れは赤く点滅）、補完、履歴を設定します。
 - **Windows**: PowerShell。インストーラが `powershell/profile.ps1` を読み込む 1 行を PowerShell の profile に追記します。実行ポリシーで読めない場合は、ポリシーを変えずに解除コマンドを表示します。
 
-マシン固有の設定は、git で追跡しない `*-local`（bash は `~/.bashrc-local`、zsh は `~/.zshenv-local` と `~/.zshrc-local`）や `powershell/profile.local.ps1` に書きます。
+マシン固有の設定は、git で追跡しない `*-local`（bash は `~/.bashrc-local`、zsh は `~/.zshenv-local` と `~/.zshrc-local`、git は `~/.gitconfig-local`）や `powershell/profile.local.ps1` に書きます。
 
 ## エディタ
 
